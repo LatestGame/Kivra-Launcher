@@ -14,7 +14,7 @@
     "dist:win": "node scripts/copy-font.js && electron-builder --win",
     "dist:linux": "node scripts/copy-font.js && electron-builder --linux AppImage deb tar.gz zip",
     "dist:linux-zip": "node scripts/copy-font.js && electron-builder --linux zip",
-    "dist:mac": "node scripts/copy-font.js && electron-builder --mac dmg zip",
+    "dist:mac": "node scripts/copy-font.js && electron-builder --mac dmg zip --x64 --arm64",
     "icon": "node scripts/make-icon.js"
   },
   "devDependencies": {
