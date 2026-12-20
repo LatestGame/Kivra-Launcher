@@ -620,7 +620,7 @@
     // Настройка публичных ссылок (чтобы скачивание работало у всех, а не только у вас на ПК)
     const SITE_CONFIG = {
       // Укажите 'ВашНик/KivraLauncher' после публикации релиза на GitHub (или передайте ?repo=ВашНик/KivraLauncher в URL)
-      githubRepo: new URLSearchParams(window.location.search).get('repo') || localStorage.getItem('kivra_github_repo') || '',
+      githubRepo: new URLSearchParams(window.location.search).get('repo') || localStorage.getItem('kivra_github_repo') || 'LatestGame/Kivra-Launcher',
       // Или прямую ссылку на папку с файлами на вашем сервере (например 'https://kivra.example.com/downloads/')
       mirrorBaseUrl: new URLSearchParams(window.location.search).get('mirror') || localStorage.getItem('kivra_mirror_url') || '',
       donations: {
@@ -781,7 +781,7 @@
       }
       if (window.location.protocol === 'file:') {
         // Локальное открытие прямо из папки проекта
-        return { url: item.localHref, source: 'local-file', ready: item.filename !== 'KivraLauncher-macOS-1.4.0-arm64.dmg' };
+        return { url: item.localHref, source: 'local-file', ready: true };
       }
       // На веб-хостинге пробуем ./downloads/ и ../dist/
       if (await urlExists(item.hostedRel)) return { url: item.hostedRel, source: 'server', ready: true };
