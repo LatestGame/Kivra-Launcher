@@ -13,11 +13,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            cmd: npm run dist:win
+            cmd: npm run dist:win -- --publish never
           - os: macos-latest
-            cmd: npm run dist:mac
+            cmd: npm run dist:mac -- --publish never
           - os: ubuntu-latest
-            cmd: npm run dist:linux
+            cmd: node scripts/copy-font.js && npx electron-builder --linux zip AppImage --publish never
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -27,7 +27,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Тесты рассчитаны на Windows (пути, Bedrock), поэтому гоняем их только там.
       - run: npm test
+        if: runner.os == 'Windows'
       # Ключи читаются лаунчером во время работы из src/main/builtin.json, поэтому кладём их в файл перед сборкой.
       - name: Write builtin.json from secrets
         shell: bash
