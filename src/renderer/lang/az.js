@@ -1113,3 +1113,6 @@ window.I18N.dict("az", {"Страница на MCPEDL":"MCPEDL səhifəsi"});
 
 // --- категории: шейдеры и модпаки ---
 window.I18N.dict("az", {"Атмосфера":"Atmosfer","Свечение":"Parıltı","Тени":"Kölgələr","Лёгкий":"Yüngül","Мультиплеер":"Multiplayer","Хардкор":"Çətin","Квесты":"Tapşırıqlar","Всё в одном":"Hamısı birində","Для слабых ПК":"Zəif PC-lər üçün","Для скриншотов":"Skrinşotlar üçün","Core-шейдеры":"Core şeyderlər"});
+
+// --- 1.5: каталог, загрузка, пакетная установка ---
+window.I18N.dict("az", {"Показано:":"Göstərildi:","Не удалось загрузить":"Yükləmək alınmadı","Повторить":"Təkrarla","Выбрать для установки пачкой":"Toplu quraşdırma üçün seç","Выбрано:":"Seçildi:","Снять выбор":"Seçimi təmizlə","Установить выбранное":"Seçilənləri quraşdır","Установлено:":"Quraşdırıldı:","Не удалось:":"Alınmadı:","Релизы":"Buraxılışlar","Бета":"Beta","Альфа":"Alfa","Последняя":"Sonuncu"});

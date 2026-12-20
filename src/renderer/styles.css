@@ -896,3 +896,22 @@ html.density-compact h1 { margin-bottom: 8px; }
 .set-content > div > .panel + .panel { margin-top: 16px; }
 .about-head { display: flex; align-items: center; gap: 14px; }
 .about-head svg { width: 56px; height: 56px; }
+
+/* --- 1.5: заглушки загрузки, ошибки с повтором, пакетная установка --- */
+@keyframes skel-shine { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.skel-ic, .skel-line, .skel-block { background: linear-gradient(90deg, var(--line) 0%, var(--line-strong) 50%, var(--line) 100%); background-size: 800px 100%; animation: skel-shine 1.3s linear infinite; border-radius: 8px; }
+.item.skel { pointer-events: none; }
+.skel-ic { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+.skel-line { height: 12px; margin: 6px 0; }
+.skel-line.w40 { width: 40%; height: 14px; }
+.skel-line.w80 { width: 80%; }
+.skel-block { height: 220px; margin-top: 14px; border-radius: 14px; }
+@media (prefers-reduced-motion: reduce) { .skel-ic, .skel-line, .skel-block { animation: none; } }
+.err-box { display: flex; flex-direction: column; align-items: center; }
+.more-sentinel { height: 1px; }
+.list-end { text-align: center; padding: 14px 0 6px; }
+.item .pick { width: 18px; height: 18px; accent-color: var(--accent); flex: none; cursor: pointer; }
+.item.picked { border-color: var(--accent); }
+.batch-bar { position: sticky; bottom: 14px; z-index: 5; display: none; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 16px; border-radius: var(--r-m, 16px); background: var(--card); border: 1px solid var(--accent); box-shadow: 0 10px 30px rgba(0,0,0,.35); font-weight: 650; }
+.batch-bar.show { display: flex; }
+.vfilter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }

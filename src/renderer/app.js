@@ -137,7 +137,7 @@ const state = {
   bedrock: { checked: false, loading: false, info: null, install: null, edition: null, problem: null },
   servers: { list: null, ping: {}, query: '', queue: [], active: 0, licensedOnly: null },
   bdisc: { source: 'mcpedl', userPicked: false, classId: '', classes: null, query: '', sort: 'popular', items: [], loading: false, error: null, installing: new Set(), stamp: 0 },
-  discover: { cat: 'mod', source: 'modrinth', sort: 'popular', category: '', query: '', instId: null, items: [], loading: false, error: null, installing: new Set(), stamp: 0 },
+  discover: { cat: 'mod', source: 'modrinth', sort: 'popular', category: '', query: '', instId: null, items: [], total: 0, loading: false, loadingMore: false, moreError: null, error: null, installing: new Set(), selected: new Map(), stamp: 0 },
   friends: {
     loaded: false, loading: false, data: null, activeFriend: 'all', hostInstId: '', joinInstId: '', shareInstId: '',
     chatDraft: '', friendDraft: '',
@@ -1730,16 +1730,7 @@ function renderDiscover() {
     h('button', { class: d.source === k ? 'active' : '', onclick: () => { d.source = k; d.category = ''; d.items = []; d.query = input.value.trim(); render(); } }, v)));
   const instSel = h('select', {}, ...state.instances.map((i) => h('option', { value: i.id }, `${i.name} · ${LOADER_NAMES[i.loader]} ${i.mcVersion}`)));
   if (d.instId) instSel.value = d.instId;
-  instSel.addEventListener('change', () => { d.instId = instSel.value; d.items = []; d.query = ''; render(); });
-
-  const limSel = h('select', { title: 'Сколько результатов показывать' }, ...[10, 20, 50, 100, 200].map((n) => h('option', { value: String(n) }, String(n))));
-  limSel.value = String(searchLimit());
-  limSel.addEventListener('change', async () => {
-    const n = Number(limSel.value);
-    state.settings = { ...state.settings, searchLimit: n };
-    quiet(call('settings:set', { searchLimit: n }));
-    quiet(runSearch());
-  });
+  instSel.addEventListener('change', () => { d.instId = instSel.value; d.items = []; d.query = ''; d.selected.clear(); render(); });
 
   const sortSel = h('select', { title: 'Сортировка' },
     h('option', { value: 'popular' }, 'Популярные'),
@@ -1761,9 +1752,9 @@ function renderDiscover() {
       searchBox(input, searchNow),
       h('button', { class: 'btn', onclick: searchNow }, 'Найти'),
       catSel, sortSel,
-      h('div', { class: 'row' }, h('span', { class: 'meta' }, 'Показать:'), limSel),
       isPack ? null : h('div', { class: 'row' }, h('span', { class: 'meta' }, 'Для сборки:'), state.instances.length ? instSel : h('span', { class: 'meta' }, 'нет сборок'))),
     h('div', { id: 'discover-results' }));
+  if (!isPack) root.append(h('div', { id: 'batch-bar' }));
   setTimeout(() => {
     refreshDiscoverBody();
     if (!d.items.length && !d.loading && !d.error && canSearch()) quiet(runSearch());
@@ -1876,8 +1867,8 @@ function drawBedrockResults() {
   if (b.source === 'curseforge' && !state.settings.hasCurseforgeKey) {
     return box.append(cfKeyCard(true));
   }
-  if (b.loading) return box.append(h('div', { class: 'empty' }, 'Ищу…'));
-  if (b.error) return box.append(h('div', { class: 'empty' }, b.error));
+  if (b.loading) return box.append(...skeletonRows(8));
+  if (b.error) return box.append(errorBox(b.error, () => quiet(runBedrockSearch())));
   if (!b.items.length) return box.append(h('div', { class: 'empty' }, 'Ничего не найдено.'));
   for (const m of b.items) {
     const busy = b.installing.has(m.id);
@@ -2059,7 +2050,7 @@ function drawServers() {
   if (!box) return;
   const sv = state.servers;
   const inst = getInst(state.discover.instId);
-  if (!sv.list) return box.replaceChildren(h('div', { class: 'empty' }, 'Загрузка…'));
+  if (!sv.list) return box.replaceChildren(...skeletonRows(8));
   const q = String(sv.query || '').trim().toLowerCase();
   // Серверам — минимум 50 строк и кнопка «Показать ещё»
   const limit = Math.max(50, searchLimit()) + (sv.more || 0);
@@ -2184,6 +2175,8 @@ async function runSearch() {
   const hit = searchCache.get(ckey);
   if (hit && Date.now() - hit.at < SEARCH_TTL) {
     d.items = hit.items;
+    d.total = hit.total || hit.items.length;
+    d.moreError = null;
     d.loading = false;
     d.error = null;
     quiet(refreshDiscoverInstalled());
@@ -2191,6 +2184,7 @@ async function runSearch() {
   }
   d.loading = true;
   d.error = null;
+  d.moreError = null;
   refreshDiscoverBody();
   quiet(refreshDiscoverInstalled());
   const stamp = ++d.stamp; // игнорируем устаревшие ответы
@@ -2200,7 +2194,9 @@ async function runSearch() {
       : await window.api.call('mods:search', d.instId, { source: d.source, query: d.query, type: d.cat, limit: searchLimit(), sort: d.sort, category: d.category });
     if (stamp !== d.stamp) return;
     d.items = res.items;
-    searchCache.set(ckey, { at: Date.now(), items: res.items });
+    d.total = Math.max(res.total || 0, res.items.length);
+    d.ckey = ckey;
+    searchCache.set(ckey, { at: Date.now(), items: res.items, total: d.total });
     if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value);
   } catch (e) {
     if (stamp !== d.stamp) return;
@@ -2209,6 +2205,59 @@ async function runSearch() {
   }
   d.loading = false;
   refreshDiscoverBody();
+}
+
+/** Следующая страница каталога при прокрутке до конца списка. */
+async function loadMoreResults() {
+  const d = state.discover;
+  if (d.loading || d.loadingMore || d.error || !d.items.length || d.items.length >= d.total) return;
+  d.loadingMore = true;
+  d.moreError = null;
+  drawMoreFooter();
+  const stamp = d.stamp;
+  const offset = d.items.length;
+  try {
+    const q = { source: d.source, query: d.query, limit: searchLimit(), sort: d.sort, category: d.category, offset };
+    const res = d.cat === 'modpack' ? await window.api.call('modpacks:search', q) : await window.api.call('mods:search', d.instId, { ...q, type: d.cat });
+    if (stamp !== d.stamp) return;
+    const seen = new Set(d.items.map((m) => m.source + ':' + m.id));
+    const fresh = (res.items || []).filter((m) => !seen.has(m.source + ':' + m.id));
+    if (!fresh.length) d.total = d.items.length; // источник больше ничего не отдаёт
+    d.items = d.items.concat(fresh);
+    const hit = d.ckey && searchCache.get(d.ckey);
+    if (hit) { hit.items = d.items; hit.total = d.total; }
+    const box = $('#discover-results');
+    const foot = $('#more-footer');
+    if (box && foot) for (const m of fresh) box.insertBefore(discoverRow(m), foot);
+  } catch (e) {
+    if (stamp !== d.stamp) return;
+    d.moreError = e.message;
+  }
+  d.loadingMore = false;
+  drawMoreFooter();
+}
+function drawMoreFooter() {
+  const d = state.discover;
+  const foot = $('#more-footer');
+  if (!foot) return;
+  if (d.moreError) return foot.replaceChildren(errorBox(d.moreError, () => loadMoreResults()));
+  if (d.loadingMore) return foot.replaceChildren(...skeletonRows(3));
+  foot.replaceChildren(d.items.length >= d.total ? h('div', { class: 'meta list-end' }, tr('Показано:') + ' ' + fmtNum(d.items.length)) : h('div', { class: 'more-sentinel' }));
+  const sen = foot.querySelector('.more-sentinel');
+  if (sen && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((ent) => { if (ent.some((e) => e.isIntersecting)) { io.disconnect(); quiet(loadMoreResults()); } }, { rootMargin: '600px' });
+    io.observe(sen);
+  }
+}
+
+/** Серые заглушки в форме карточек, пока идёт загрузка. */
+function skeletonRows(n = 6) {
+  return Array.from({ length: n }, () => h('div', { class: 'item skel' }, h('div', { class: 'skel-ic' }), h('div', { class: 'body' }, h('div', { class: 'skel-line w40' }), h('div', { class: 'skel-line w80' }))));
+}
+/** Ошибка загрузки с кнопкой «Повторить». */
+function errorBox(msg, retry) {
+  return h('div', { class: 'empty err-box' }, h('div', {}, raw(msg || tr('Не удалось загрузить'))),
+    retry ? h('button', { class: 'btn', style: 'margin-top:12px', onclick: retry }, icon('refresh'), 'Повторить') : null);
 }
 
 function cfKeyCard(bedrock = false) {
@@ -2246,16 +2295,29 @@ function refreshDiscoverBody() {
     if (!inst) return box.append(h('div', { class: 'empty' }, 'Сначала создайте сборку — моды, ресурспаки и шейдеры ставятся в конкретную сборку.', h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: openCreateDialog }, icon('plus'), 'Новая сборка'))));
     if (needsLoader(inst, d.cat)) return box.append(h('div', { class: 'empty' }, VANILLA_NOTE));
   }
-  if (d.loading) return box.append(h('div', { class: 'empty' }, 'Ищу…'));
-  if (d.error) return box.append(h('div', { class: 'empty' }, d.error));
+  if (d.loading) return box.append(...skeletonRows(8));
+  if (d.error) return box.append(errorBox(d.error, () => quiet(runSearch())));
   if (!d.items.length) return box.append(h('div', { class: 'empty' }, 'Ничего не найдено.'));
-  for (const m of d.items) {
+  for (const m of d.items) box.append(discoverRow(m));
+  box.append(h('div', { id: 'more-footer' }));
+  drawMoreFooter();
+  drawBatchBar();
+}
+
+function discoverRow(m) {
+  const d = state.discover;
+  const inst = getInst(d.instId);
+  {
     const key = d.cat + ':' + m.source + ':' + m.id;
     const busy = d.installing.has(key);
     const isPack = d.cat === 'modpack';
     const isInstalled = !isPack && d.installedKeys && (d.installedKeys.has(m.source + ':' + m.id) || (m.title && d.installedKeys.has('title:' + String(m.title).toLowerCase())));
-    box.append(
-      h('div', { class: 'item', onmouseenter: () => prefetchDetails(m), onmouseleave: () => { const t = prefetchTimers.get(m.id); if (t) { clearTimeout(t); prefetchTimers.delete(m.id); } } },
+    const selKey = m.source + ':' + m.id;
+    const pick = isPack || isInstalled ? null : h('input', { type: 'checkbox', class: 'pick', title: tr('Выбрать для установки пачкой'), checked: d.selected.has(selKey) });
+    if (pick) pick.addEventListener('change', () => { if (pick.checked) d.selected.set(selKey, m); else d.selected.delete(selKey); drawBatchBar(); });
+    return (
+      h('div', { class: 'item' + (pick && d.selected.has(selKey) ? ' picked' : ''), onmouseenter: () => prefetchDetails(m), onmouseleave: () => { const t = prefetchTimers.get(m.id); if (t) { clearTimeout(t); prefetchTimers.delete(m.id); } } },
+        pick,
         h('button', { class: 'item-open', title: tr('Открыть страницу'), onclick: () => openProject(m, d.cat) }, itemIcon(m)),
         h('div', { class: 'body clickable', onclick: () => openProject(m, d.cat) },
           h('div', { class: 'title' }, m.title, ' ', h('span', { class: 'meta' }, m.author ? `от ${m.author} · ` : '', fmtNum(m.downloads) + tr(' загрузок'))),
@@ -2269,6 +2331,42 @@ function refreshDiscoverBody() {
           onclick: () => (isPack ? installModpack(m, key) : installMod(inst.id, m, undefined)),
         }, busy ? 'Ставлю…' : isInstalled ? 'Установлено' : 'Установить')));
   }
+}
+
+/** Панель пакетной установки: выбранные моды ставятся по очереди в текущую сборку. */
+function drawBatchBar() {
+  const bar = $('#batch-bar');
+  if (!bar) return;
+  const d = state.discover;
+  const n = d.selected.size;
+  bar.className = n ? 'batch-bar show' : 'batch-bar';
+  if (!n) return bar.replaceChildren();
+  bar.replaceChildren(
+    h('span', { class: 'grow' }, tr('Выбрано:') + ' ' + n),
+    h('button', { class: 'btn ghost', onclick: () => { d.selected.clear(); refreshDiscoverBody(); } }, 'Снять выбор'),
+    h('button', { class: 'btn primary', disabled: !!d.batchRunning, onclick: () => quiet(installSelected()) }, icon('download'), d.batchRunning ? 'Ставлю…' : 'Установить выбранное'));
+}
+async function installSelected() {
+  const d = state.discover;
+  const inst = getInst(d.instId);
+  if (!inst || d.batchRunning) return;
+  const list = [...d.selected.values()];
+  d.batchRunning = true;
+  drawBatchBar();
+  let ok = 0, fail = 0;
+  for (const m of list) {
+    try {
+      const res = await window.api.call('mods:install', inst.id, { source: m.source, id: m.id, title: m.title, type: d.cat });
+      if ((res || []).some((r) => r.status === 'installed' || r.status === 'updated' || r.status === 'already')) ok++; else fail++;
+      d.selected.delete(m.source + ':' + m.id);
+    } catch { fail++; }
+    drawBatchBar();
+  }
+  d.batchRunning = false;
+  invalidateContentCache(inst.id, d.cat);
+  await refreshDiscoverInstalled();
+  refreshDiscoverBody();
+  toast(`✓ ${tr('Установлено:')} ${ok}${fail ? ` · ${tr('Не удалось:')} ${fail}` : ''}`, fail > 0 && !ok);
 }
 
 async function openModpackVersions(m, key) {
@@ -2361,6 +2459,7 @@ async function openVersions(inst, m) {
 
 // ---------- страница мода / сборки / сервера (как в каталоге Modrinth, в нашем стиле) ----------
 const detailsCache = new Map(); // source:id -> { at, data }
+const versionsCache = new Map(); // сборка:источник:id -> { at, list }
 async function loadDetails(source, id) {
   const key = source + ':' + id;
   const hit = detailsCache.get(key);
@@ -2596,28 +2695,35 @@ function renderProject(r) {
     h('div', { class: 'tabs' }, tab('desc', 'Описание'), isBedrock ? null : tab('versions', 'Версии'), p && p.gallery && p.gallery.length ? tab('gallery', `${tr('Галерея')} · ${p.gallery.length}`) : null));
   const main = h('div', { class: 'pmain' });
   root.append(h('div', { class: 'pbody' }, main, p ? projectSide(p, isBedrock) : null));
-  if (r.error && !p) { main.append(h('div', { class: 'empty' }, r.error)); return root; }
-  if (!p) { main.append(h('div', { class: 'empty' }, 'Загрузка…')); return root; }
+  if (r.error && !p) { main.append(errorBox(r.error, () => { r.error = null; detailsCache.delete(r.source + ':' + r.pid); render(); })); return root; }
+  if (!p) { main.append(h('div', { class: 'panel' }, h('div', { class: 'skel-line w40' }), h('div', { class: 'skel-line w80' }), h('div', { class: 'skel-line w80' }), h('div', { class: 'skel-block' }))); return root; }
   if (r.tab === 'gallery') {
     main.append(h('div', { class: 'pgallery' }, ...p.gallery.map((g) =>
       h('button', { class: 'pshot', onclick: () => openGalleryImage(p.gallery, g) }, h('img', { src: g.thumb, alt: g.title || '', referrerpolicy: 'no-referrer' }), g.title ? h('span', {}, raw(g.title)) : null))));
   } else if (r.tab === 'versions') {
-    const box = h('div', { class: 'list' }, h('div', { class: 'empty' }, 'Загрузка…'));
+    const box = h('div', { class: 'list' }, ...skeletonRows(5));
+    const vf = r.vf || 'all';
+    const vtab = (k, label) => h('button', { class: 'pill small' + (vf === k ? ' active' : ''), onclick: () => { r.vf = k; render(); } }, label);
+    main.append(h('div', { class: 'vfilter' }, vtab('all', 'Все'), vtab('release', 'Релизы'), vtab('beta', 'Бета'), vtab('alpha', 'Альфа')));
     if (!(isPack || !inst)) main.append(h('p', { class: 'sub' }, tr('Версии для сборки') + ` «${inst.name}» (${LOADER_NAMES[inst.loader]} ${inst.mcVersion})`));
     main.append(box);
-    const req = isPack ? window.api.call('modpacks:versions', { source: m.source, id: m.id })
+    const req = () => isPack ? window.api.call('modpacks:versions', { source: m.source, id: m.id })
       : inst ? window.api.call('mods:versions', inst.id, { source: m.source, id: m.id, type: cat }) : Promise.reject(new Error(tr('Сначала создайте сборку')));
-    req.then((list) => {
+    const vkey = (isPack ? 'pack:' : (inst ? inst.id : '') + ':') + m.source + ':' + m.id + ':' + cat;
+    const vhit = versionsCache.get(vkey);
+    (vhit && Date.now() - vhit.at < 5 * 60000 ? Promise.resolve(vhit.list) : req().then((list) => { versionsCache.set(vkey, { at: Date.now(), list }); return list; })).then((all) => {
+      const latest = (all || []).find((v) => !v.versionType || /release/i.test(v.versionType));
+      const list = (all || []).filter((v) => vf === 'all' || String(v.versionType || 'release').toLowerCase() === vf);
       box.replaceChildren(...(list && list.length ? list.slice(0, 100).map((v) => h('div', { class: 'item' },
         h('div', { class: 'body' },
-          h('div', { class: 'title' }, raw(v.name), ' ', v.versionType ? h('span', { class: 'badge' }, raw(v.versionType)) : null),
+          h('div', { class: 'title' }, raw(v.name), ' ', v.versionType ? h('span', { class: 'badge' }, raw(v.versionType)) : null, v === latest ? h('span', { class: 'chip ok' }, 'Последняя') : null),
           h('div', { class: 'meta' }, [v.date ? new Date(v.date).toLocaleDateString(loc()) : null, v.mc ? 'MC ' + v.mc : null].filter(Boolean).join(' · '))),
         h('button', { class: 'btn small primary', onclick: async () => {
           if (isPack) return installModpack(m, key, v.fileId);
           const prevCat = d.cat; d.cat = cat; await installMod(inst.id, m, v.fileId); d.cat = prevCat;
           if (route() === r) render();
         } }, 'Установить'))) : [h('div', { class: 'empty' }, 'Подходящих версий нет')]));
-    }).catch((e) => box.replaceChildren(h('div', { class: 'empty' }, e.message)));
+    }).catch((e) => box.replaceChildren(errorBox(e.message, () => render())));
   } else {
     main.append(h('div', { class: 'panel' }, projectBody(p)));
   }

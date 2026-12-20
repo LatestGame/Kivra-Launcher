@@ -1113,3 +1113,6 @@ window.I18N.dict("cs", {"Страница на MCPEDL":"Stránka na MCPEDL"});
 
 // --- категории: шейдеры и модпаки ---
 window.I18N.dict("cs", {"Атмосфера":"Atmosféra","Свечение":"Záře","Тени":"Stíny","Лёгкий":"Lehký","Мультиплеер":"Multiplayer","Хардкор":"Náročný","Квесты":"Úkoly","Всё в одном":"Vše v jednom","Для слабых ПК":"Pro slabé PC","Для скриншотов":"Pro snímky obrazovky","Core-шейдеры":"Core shadery"});
+
+// --- 1.5: каталог, загрузка, пакетная установка ---
+window.I18N.dict("cs", {"Показано:":"Zobrazeno:","Не удалось загрузить":"Načtení selhalo","Повторить":"Zkusit znovu","Выбрать для установки пачкой":"Vybrat k hromadné instalaci","Выбрано:":"Vybráno:","Снять выбор":"Zrušit výběr","Установить выбранное":"Nainstalovat vybrané","Установлено:":"Nainstalováno:","Не удалось:":"Selhalo:","Релизы":"Vydání","Бета":"Beta","Альфа":"Alfa","Последняя":"Nejnovější"});
