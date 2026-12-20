@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.part
+src/main/builtin.json
+src/renderer/fonts/
+.env
+# Local secrets written by `elevenlabs onboard`
+/.env
+
+# локальное
+_backup_before_webview/
+build.log
+website/downloads/

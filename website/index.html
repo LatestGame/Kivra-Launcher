@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kivra Launcher — Лёгкий лаунчер Minecraft (Windows, macOS, Linux)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Точные токены тем из src/renderer/styles.css */
+    :root, :root[data-theme="dark"] {
+      --bg: #0f1420;
+      --bar: #131a27;
+      --card: #1a2233;
+      --card-hover: #212b3f;
+      --field: #1e2738;
+      --line: #2a3448;
+      --line-strong: #3b4660;
+      --text: #e6ebf5;
+      --muted: #94a0b8;
+      --accent: #4a86ff;
+      --accent-ink: #ffffff;
+      --danger: #ff6b6b;
+      --warn: #ffc857;
+      --ok: #2ecf8a;
+      --glow: rgba(74, 134, 255, 0.16);
+      --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 40px rgba(0,0,0,.35);
+      color-scheme: dark;
+    }
+    :root[data-theme="green"] {
+      --bg: #16181c;
+      --bar: #1b1d22;
+      --card: #25282e;
+      --card-hover: #2c3037;
+      --field: #2a2d34;
+      --line: #31353d;
+      --line-strong: #444a55;
+      --text: #e8eaf0;
+      --muted: #9aa0ab;
+      --accent: #2ecf8a;
+      --accent-ink: #04251a;
+      --glow: rgba(46, 207, 138, 0.16);
+      --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 40px rgba(0,0,0,.32);
+      color-scheme: dark;
+    }
+    :root[data-theme="light"] {
+      --bg: #f3f5f8;
+      --bar: #ffffff;
+      --card: #ffffff;
+      --card-hover: #f0f2f6;
+      --field: #eef0f4;
+      --line: #dfe3ea;
+      --line-strong: #c3cad6;
+      --text: #1c2330;
+      --muted: #667085;
+      --accent: #12a468;
+      --accent-ink: #ffffff;
+      --danger: #d92d3a;
+      --glow: rgba(18, 164, 104, 0.14);
+      --shadow: 0 2px 6px rgba(20,30,50,.06), 0 14px 32px rgba(20,30,50,.08);
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      margin: 0;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .font-mono { font-family: "JetBrains Mono", monospace; }
+
+    .kv-bar { background: color-mix(in srgb, var(--bar) 88%, transparent); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); }
+    .kv-panel { background: var(--card); border: 1px solid var(--line); border-radius: 26px; box-shadow: var(--shadow); }
+    .kv-card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .kv-card:hover { background: var(--card-hover); border-color: var(--line-strong); transform: translateY(-2px); }
+    .kv-item { background: var(--field); border: 1px solid var(--line); border-radius: 16px; }
+    .kv-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border-radius: 14px; font-weight: 600; font-size: 13px; padding: 10px 16px;
+      background: var(--field); border: 1px solid var(--line); color: var(--text);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      cursor: pointer; text-decoration: none;
+    }
+    .kv-btn:hover { background: var(--card-hover); border-color: var(--line-strong); }
+    .kv-btn:active { transform: scale(0.98); }
+    .kv-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: 0 8px 24px var(--glow); }
+    .kv-btn.primary:hover { filter: brightness(1.08); }
+    .kv-seg { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--field); border: 1px solid var(--line); gap: 4px; }
+    .kv-seg button {
+      border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 10px;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .kv-seg button.active { background: var(--accent); color: var(--accent-ink); }
+    .kv-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 600;
+      background: var(--field); border: 1px solid var(--line); color: var(--muted);
+    }
+    .kv-badge.accent { background: var(--glow); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+    .kv-badge.ok { background: rgba(46,207,138,0.14); border-color: rgba(46,207,138,0.4); color: #2ecf8a; }
+    .kv-input, .kv-select {
+      background: var(--field); border: 1px solid var(--line); color: var(--text);
+      border-radius: 12px; padding: 9px 12px; font-size: 13px; outline: none;
+    }
+    .kv-input:focus, .kv-select:focus { border-color: var(--accent); }
+
+    .app-shell { background: var(--bg); border: 1px solid var(--line-strong); border-radius: 22px; overflow: hidden; box-shadow: 0 28px 90px rgba(0,0,0,0.45); }
+    .app-topbar { height: 46px; background: var(--bar); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 14px; gap: 10px; }
+    .app-rail { width: 58px; background: var(--bar); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; }
+    .rail-btn { position: relative; width: 40px; height: 40px; border-radius: 14px; border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    .rail-btn:hover { background: var(--field); color: var(--text); }
+    .rail-btn.active { background: var(--field); color: var(--accent); }
+    .rail-btn.active::before { content: ""; position: absolute; left: -9px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+    .pixelated { image-rendering: pixelated; image-rendering: crisp-edges; }
+    input[type="range"] { accent-color: var(--accent); }
+  </style>
+</head>
+<body class="overflow-x-hidden">
+
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ========================================================================
+       1. ШАПКА САЙТА В СТИЛЕ KIVRA LAUNCHER
+  ========================================================================= -->
+  <header class="kv-bar sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#" class="flex items-center gap-2.5 no-underline text-inherit">
+        <span id="brand-cube"></span>
+        <span class="font-extrabold text-lg tracking-tight">Kivra</span>
+        <span class="kv-badge accent font-mono hidden sm:inline-flex">v1.4.0</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium" style="color: var(--muted)">
+        <a href="#preview" class="hover:text-[var(--text)] transition">Интерфейс</a>
+        <a href="#video-demo" class="hover:text-[var(--text)] transition">Видео-обзор</a>
+        <a href="#features" class="hover:text-[var(--text)] transition">Возможности</a>
+        <a href="#downloads" class="hover:text-[var(--text)] transition">Скачать</a>
+        <a href="#donate" class="hover:text-[var(--text)] transition">Поддержать</a>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <div class="kv-seg hidden sm:inline-flex" title="Тема интерфейса Kivra">
+          <button type="button" data-theme-pick="dark" class="theme-btn active">Синяя</button>
+          <button type="button" data-theme-pick="green" class="theme-btn">Зелёная</button>
+          <button type="button" data-theme-pick="light" class="theme-btn">Светлая</button>
+        </div>
+        <a href="#downloads" class="kv-btn primary">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>Скачать</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       2. ГЛАВНЫЙ ЭКРАН + СКАЧИВАНИЕ ДЛЯ ВСЕХ ОС
+  ========================================================================= -->
+  <section class="relative pt-14 pb-16 sm:pt-20 sm:pb-24 overflow-hidden">
+    <div class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[780px] h-[360px] rounded-full blur-[130px]" style="background: var(--glow)"></div>
+
+    <div class="relative max-w-6xl mx-auto px-4 sm:px-6 text-center">
+      <div class="inline-flex items-center gap-2 kv-badge accent mb-5">
+        <span class="w-2 h-2 rounded-full" style="background: var(--accent)"></span>
+        <span>Windows (Java + Bedrock) · macOS &amp; Linux (Java Edition) · Без рекламы</span>
+      </div>
+
+      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] max-w-4xl mx-auto">
+        Kivra Launcher — Minecraft без лишнего, с <span style="color: var(--accent)">P2P, 4K-экраном и ИИ</span>
+      </h1>
+
+      <p class="max-w-2xl mx-auto mt-5 text-base sm:text-lg leading-relaxed" style="color: var(--muted)">
+        Сборки Fabric, NeoForge, Forge и Vanilla в один клик. Modrinth и <strong style="color: var(--text)">CurseForge работают без ввода ключа</strong>, чат с друзьями, голосовые и видеозвонки, демонстрация экрана до 4K, редактор скинов 64×64 и уведомления Windows.
+      </p>
+
+      <div class="kv-panel max-w-2xl mx-auto mt-9 p-5 text-left">
+        <div class="kv-seg w-full mb-4">
+          <button type="button" data-os="windows" class="hero-os-tab flex-1 justify-center active">
+            <span>Windows 10/11</span>
+            <span class="text-[10px] opacity-80 hidden sm:inline">· Java + Bedrock</span>
+          </button>
+          <button type="button" data-os="macos" class="hero-os-tab flex-1 justify-center">
+            <span>macOS</span>
+            <span class="text-[10px] opacity-80 hidden sm:inline">· Java</span>
+          </button>
+          <button type="button" data-os="linux" class="hero-os-tab flex-1 justify-center">
+            <span>Linux</span>
+            <span class="text-[10px] opacity-80 hidden sm:inline">· Java</span>
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button id="btn-hero-download" type="button" class="kv-btn primary flex-1 py-3.5 text-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            <span id="hero-dl-label">Скачать для Windows (Установщик .exe)</span>
+          </button>
+          <button id="btn-hero-alt" type="button" class="kv-btn py-3.5 text-sm">
+            <span id="hero-alt-label">Portable .exe</span>
+          </button>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono" style="color: var(--muted)">
+          <span id="hero-file-meta">KivraLauncher-Setup-1.4.0.exe · 78.6 МБ</span>
+          <span id="hero-bedrock-note" class="kv-badge ok">✓ Minecraft: Bedrock Edition и MCPEDL включены (Windows)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Интерактивное окно предпросмотра самого Kivra Launcher -->
+    <div id="preview" class="relative max-w-6xl mx-auto px-4 sm:px-6 mt-14">
+      <div class="app-shell text-left">
+        <div class="app-topbar">
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <span id="app-top-cube"></span>
+            <span>Kivra</span>
+          </div>
+          <div class="h-4 w-px mx-1" style="background: var(--line)"></div>
+          <span id="app-route-title" class="text-sm font-bold">Библиотека</span>
+          <div class="ml-auto flex items-center gap-2">
+            <span id="app-os-chip" class="kv-badge font-mono hidden sm:inline-flex">ОС: Windows</span>
+            <span id="app-run-chip" class="kv-badge accent">
+              <span class="w-2 h-2 rounded-full" style="background: var(--accent)"></span>
+              <span>Kivra SMP · запущена</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-[58px_1fr] min-h-[450px]">
+          <nav class="app-rail flex-row md:flex-col w-full md:w-[58px] px-3 md:px-0 overflow-x-auto">
+            <button type="button" data-tab="library" class="rail-btn active" title="Библиотека">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            </button>
+            <button type="button" data-tab="discover" class="rail-btn" title="Обзор: Modrinth, CurseForge">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg>
+            </button>
+            <button type="button" data-tab="skins" class="rail-btn" title="Скины и Редактор 64×64">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M20 7l-4-3-4 2-4-2-4 3v4l3 1v9h10v-9l3-1z"/></svg>
+            </button>
+            <button type="button" data-tab="friends" class="rail-btn" title="Друзья, Видеозвонок, Экран 4K и P2P">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+            </button>
+            <button type="button" data-tab="assistant" class="rail-btn" title="ИИ-помощник">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z"/></svg>
+            </button>
+          </nav>
+
+          <main class="p-5 sm:p-6 space-y-4">
+            <div id="view-library" class="space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-xl font-extrabold m-0">Библиотека</h3>
+                  <p class="text-xs m-0 mt-1" style="color: var(--muted)">Изолированные сборки · оптимизация FPS · импорт из Prism / Modrinth App / CurseForge</p>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" class="kv-btn text-xs py-2 px-3">Импорт</button>
+                  <button type="button" class="kv-btn primary text-xs py-2 px-3">+ Новая сборка</button>
+                </div>
+              </div>
+
+              <div id="preview-bedrock-card" class="kv-item p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: rgba(255,160,60,0.16); border: 1px solid rgba(255,160,60,0.35)">
+                    <span class="font-extrabold text-sm" style="color: #ffa84c">BE</span>
+                  </div>
+                  <div>
+                    <div class="font-bold text-sm flex items-center gap-2">
+                      <span>Minecraft: Bedrock Edition</span>
+                      <span class="kv-badge ok">Release 1.21.120 · Только Windows</span>
+                    </div>
+                    <div class="text-xs" style="color: var(--muted)">Прямой запуск, установка из Microsoft Store, импорт .mcpack / .mcworld и MCPEDL</div>
+                  </div>
+                </div>
+                <button type="button" class="kv-btn primary text-xs py-2 px-3.5">▶ Играть в Bedrock</button>
+              </div>
+
+              <div id="preview-no-bedrock-note" class="hidden kv-item p-3 text-xs flex items-center justify-between gap-2" style="color: var(--muted)">
+                <span>На <strong id="preview-os-name">Linux</strong> доступен весь функционал Java Edition. <strong>Minecraft: Bedrock Edition работает только на Windows.</strong></span>
+                <span class="kv-badge">Java Edition</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="kv-item p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex justify-between items-center mb-2"><span class="kv-badge accent">Fabric 0.16.10</span><span class="text-xs font-mono" style="color: var(--muted)">1.21.4</span></div>
+                    <div class="font-bold text-sm">Kivra SMP · Выживание</div>
+                    <div class="text-xs mt-1" style="color: var(--muted)">Sodium + Iris + Lithium · 42 ч 18 м</div>
+                  </div>
+                  <button type="button" data-launch="Kivra SMP · Выживание" class="demo-play-btn kv-btn primary w-full py-2 text-xs">▶ Играть</button>
+                </div>
+                <div class="kv-item p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex justify-between items-center mb-2"><span class="kv-badge">NeoForge 21.1</span><span class="text-xs font-mono" style="color: var(--muted)">1.21.1</span></div>
+                    <div class="font-bold text-sm">Create &amp; Техно</div>
+                    <div class="text-xs mt-1" style="color: var(--muted)">98 модов · Поезда и механизмы</div>
+                  </div>
+                  <button type="button" data-launch="Create &amp; Техно" class="demo-play-btn kv-btn w-full py-2 text-xs">▶ Запустить</button>
+                </div>
+                <div class="kv-item p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex justify-between items-center mb-2"><span class="kv-badge">Vanilla</span><span class="text-xs font-mono" style="color: var(--muted)">1.21.4</span></div>
+                    <div class="font-bold text-sm">Чистый 1.21.4</div>
+                    <div class="text-xs mt-1" style="color: var(--muted)">Серверы и чистая классика</div>
+                  </div>
+                  <button type="button" data-launch="Чистый 1.21.4" class="demo-play-btn kv-btn w-full py-2 text-xs">▶ Запустить</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-discover" class="hidden space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-xl font-extrabold m-0">Обзор</h3>
+                  <p class="text-xs m-0 mt-1" style="color: var(--muted)">Modrinth и CurseForge со встроенным ключом — всё работает сразу</p>
+                </div>
+                <div class="kv-seg">
+                  <button type="button" data-disc-src="modrinth" class="disc-src-btn active">Modrinth</button>
+                  <button type="button" data-disc-src="curseforge" class="disc-src-btn">CurseForge</button>
+                  <button type="button" id="disc-bedrock-btn" data-disc-src="mcpedl" class="disc-src-btn">MCPEDL (Bedrock · Win)</button>
+                </div>
+              </div>
+              <div id="discover-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+
+            <div id="view-skins" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+              <div class="sm:col-span-5 kv-item p-5 flex flex-col items-center">
+                <canvas id="skin-canvas" width="160" height="200" class="pixelated"></canvas>
+                <div class="flex gap-2 mt-3">
+                  <button id="btn-skin-turn" type="button" class="kv-btn text-xs py-1.5 px-3">↺ Повернуть</button>
+                  <button id="btn-skin-cape" type="button" class="kv-btn text-xs py-1.5 px-3">Сменить плащ</button>
+                </div>
+              </div>
+              <div class="sm:col-span-7 space-y-3">
+                <h3 class="text-lg font-extrabold m-0">Собственный редактор скинов 64×64 и 3D-просмотр</h3>
+                <p class="text-xs leading-relaxed" style="color: var(--muted)">
+                  Рисуйте свои скины попиксельно прямо внутри лаунчера с подсветкой частей тела, заливкой, пипеткой и живым 3D-превью. Нажатие «Сохранить и надеть» применяет скин прямо в игру даже на офлайн и Ely.by профилях без сброса на Стива.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <span class="kv-badge ok">Редактор 64×64 в лаунчере</span>
+                  <span class="kv-badge accent">Microsoft + Ely.by</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-friends" class="hidden space-y-3">
+              <div class="kv-item p-3 flex flex-wrap items-center justify-between gap-3" style="border-color: var(--accent)">
+                <div class="flex items-center gap-3">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background: var(--ok)"></span>
+                  <div>
+                    <div class="font-bold text-sm">Видеозвонок с AlexeyCraft · Экран 4K / 60 FPS</div>
+                    <div class="text-xs" style="color: var(--muted)">Чёткий экран без мыла · Запись видео · Во весь экран с зумом · Уведомления Windows</div>
+                  </div>
+                </div>
+                <span class="kv-badge ok">P2P-мир активен</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="kv-item p-4 space-y-2">
+                  <div class="font-bold text-sm"># Общий чат, GIF и файлы без лимита</div>
+                  <div class="text-xs" style="color: var(--muted)">• Вставка фото, GIF и любых файлов по <strong>Ctrl+V</strong> или перетаскиванием</div>
+                  <div class="text-xs" style="color: var(--muted)">• ПКМ по сообщению: Копировать, Ответить, Закрепить, Сохранить, Удалить</div>
+                  <div class="text-xs" style="color: var(--muted)">• Сообщения доставляются даже если друг был офлайн</div>
+                </div>
+                <div class="kv-item p-4 space-y-2">
+                  <div class="font-bold text-sm">Отправка сборки в 1 клик</div>
+                  <p class="text-xs m-0" style="color: var(--muted)">Сжатый манифест сборки передаётся прямо в чат друга — получатель нажимает «Установить сборку» и сразу заходит в мир.</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="view-assistant" class="hidden space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-lg font-extrabold m-0">Помощник</h3>
+                  <p class="text-xs m-0" style="color: var(--muted)">Google Gemini — моды, сборки, вылеты, крафты, серверы и настройки.</p>
+                </div>
+                <span class="kv-badge accent">Настройка модели внутри параметров ИИ</span>
+              </div>
+              <div class="kv-item p-4 space-y-2 text-xs">
+                <div class="font-semibold" style="color: var(--accent)">Вы: Собери модпак для выживания с модами и шейдерами на Fabric 1.21.4</div>
+                <div style="color: var(--muted)">ИИ: Создаю сборку <strong style="color: var(--text)">SkyRealms SMP (1.21.4 Fabric)</strong>, ставлю <strong style="color: var(--text)">Sodium, Iris Shaders, Lithium, AppleSkin, Waystones</strong> и шейдеры <strong style="color: var(--text)">BSL</strong> с автооптимизацией FPS.</div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       3. РЕАЛЬНЫЙ ВИДЕО-ОБЗОР KIVRA LAUNCHER
+  ========================================================================= -->
+  <section id="video-demo" class="py-16 sm:py-20" style="border-top: 1px solid var(--line)">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 text-center space-y-6">
+      <div>
+        <span class="kv-badge accent mb-2">Живая запись интерфейса</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold m-0">Видео-обзор Kivra Launcher в действии</h2>
+        <p class="text-sm mt-2" style="color: var(--muted)">Реальная работа лаунчера: быстрое открытие сборок, живой поиск в Modrinth и CurseForge без ключа, редактор скинов 64×64, чат с GIF и файлами, ПКМ-меню сообщений, демонстрация экрана и запись видео.</p>
+      </div>
+      <div class="kv-panel p-2 sm:p-3 overflow-hidden">
+        <video class="w-full rounded-2xl bg-black aspect-video" controls preload="metadata" src="../dist/Kivra-Launcher-Demo.webm">
+          Ваш браузер не поддерживает HTML5 video.
+        </video>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       4. ВОЗМОЖНОСТИ KIVRA LAUNCHER
+  ========================================================================= -->
+  <section id="features" class="py-16 sm:py-24" style="border-top: 1px solid var(--line)">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <span class="kv-badge accent mb-2">Возможности</span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold m-0">Всё в одном окне без рекламы</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">Голос, видео, экран 4K и запись</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">Чёткая демонстрация экрана (4K / 2K / 1080p) без потери разрешения, полноэкранный режим с зумом и встроенная запись видео в один клик.</p>
+        </div>
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">Чат, файлы без лимита, GIF и P2P</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">Отправляйте любые файлы и анимированные GIF через Ctrl+V или перетаскиванием, закрепляйте сообщения и отвечайте по ПКМ, делитесь сборками в 1 клик.</p>
+        </div>
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">Редактор кастомных скинов 64×64</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">Создавайте собственные скины с подсветкой частей тела и 3D-превью — они сохраняются и отображаются в игре даже в офлайн-режиме (без сброса на Стива).</p>
+        </div>
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">Modrinth + CurseForge без ключа</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">Оба каталога модов, ресурспаков, шейдеров и модпаков работают из коробки, с проверкой обновлений и автоустановкой зависимостей.</p>
+        </div>
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">Bedrock + MCPEDL (только Windows)</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">На Windows поддерживаются Minecraft: Bedrock Edition и каталог MCPEDL. На macOS и Linux лаунчер полностью сфокусирован на Java Edition.</p>
+        </div>
+        <div class="kv-card p-6">
+          <h3 class="font-bold text-base m-0">ИИ-конструктор модпаков и перенос</h3>
+          <p class="text-sm mt-2 mb-0" style="color: var(--muted)">ИИ сам собирает готовый модпак (моды, шейдеры, ресурспаки, память и FPS-оптимизацию) и разбирает вылеты, а импорт переносит всё из Prism, Modrinth и CurseForge.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       5. СКАЧАТЬ KIVRA LAUNCHER (WINDOWS, MACOS, LINUX)
+  ========================================================================= -->
+  <section id="downloads" class="py-16 sm:py-24" style="border-top: 1px solid var(--line)">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <span class="kv-badge accent mb-2">Загрузки Kivra Launcher v1.4.0</span>
+        <h2 class="text-3xl sm:text-4xl font-extrabold m-0">Выберите вашу платформу</h2>
+        <p class="text-sm mt-2" style="color: var(--muted)">Java Edition работает на Windows, macOS и Linux. <strong>Bedrock Edition — только на Windows 10/11.</strong></p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Windows -->
+        <div class="kv-card p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-xl">Windows</span>
+              <span class="kv-badge ok">Java + Bedrock</span>
+            </div>
+            <p class="text-xs m-0 leading-relaxed" style="color: var(--muted)">
+              Windows 10 / 11 (x64). Полная версия: Java + Bedrock Edition, MCPEDL, уведомления Windows, видео/4K-экран и встроенный CurseForge.
+            </p>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" data-dl-target="win-setup" class="dl-btn kv-btn primary w-full justify-between">
+              <span>Установщик (.exe)</span>
+              <span class="font-mono text-xs opacity-90">78.6 МБ</span>
+            </button>
+            <button type="button" data-dl-target="win-portable" class="dl-btn kv-btn w-full justify-between">
+              <span>Portable (.exe)</span>
+              <span class="font-mono text-xs" style="color: var(--muted)">78.4 МБ</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Linux -->
+        <div class="kv-card p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-xl">Linux</span>
+              <span class="kv-badge accent">Только Java Edition</span>
+            </div>
+            <p class="text-xs m-0 leading-relaxed" style="color: var(--muted)">
+              x64 (Ubuntu, Debian, Arch, SteamOS). Java Edition, моды, скины и P2P-друзья. Разделы Bedrock скрыты (только на Windows).
+            </p>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" data-dl-target="linux-zip" class="dl-btn kv-btn primary w-full justify-between">
+              <span>Скачать Linux x64 (.zip)</span>
+              <span class="font-mono text-xs opacity-90">103.7 МБ</span>
+            </button>
+            <div class="kv-item p-2.5 flex items-center justify-between gap-2 text-[11px] font-mono">
+              <code class="truncate">npm run dist:linux</code>
+              <button type="button" data-copy="npm run dist:linux" class="copy-cmd-btn kv-btn py-1 px-2 text-[11px]">Копия</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- macOS -->
+        <div class="kv-card p-6 flex flex-col justify-between gap-5">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-xl">macOS</span>
+              <span class="kv-badge accent">Только Java Edition</span>
+            </div>
+            <p class="text-xs m-0 leading-relaxed" style="color: var(--muted)">
+              macOS 12+ (Apple Silicon M1–M4 и Intel). Все функции Java Edition без Bedrock (Bedrock только на Windows).
+            </p>
+          </div>
+          <div class="space-y-2.5">
+            <button type="button" data-dl-target="mac-dmg" class="dl-btn kv-btn primary w-full justify-between">
+              <span>Скачать / Собрать (.dmg)</span>
+              <span class="font-mono text-xs opacity-90">x64 + arm64</span>
+            </button>
+            <div class="kv-item p-2.5 flex items-center justify-between gap-2 text-[11px] font-mono">
+              <code class="truncate">npm run dist:mac</code>
+              <button type="button" data-copy="npm run dist:mac" class="copy-cmd-btn kv-btn py-1 px-2 text-[11px]">Копия</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Подсказка для раздачи друзьям/пользователям -->
+      <div id="host-hint-box" class="kv-item mt-8 p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="color: var(--muted)">
+        <div>
+          <strong style="color: var(--text)">Чтобы лаунчер скачивался не только у вас, но и у других людей:</strong>
+          загрузите файлы из папки <code class="font-mono">dist/</code> на GitHub Releases (workflow уже готов в <code class="font-mono">.github/workflows/build.yml</code>) и впишите свой <code class="font-mono">githubRepo</code> в <code class="font-mono">SITE_CONFIG</code> этого файла, либо положите файлы рядом в <code class="font-mono">website/downloads/</code> на веб-сервере.
+        </div>
+        <button id="btn-set-repo" type="button" class="kv-btn text-xs py-1.5 px-3 flex-shrink-0">Указать ссылку / GitHub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       6. ДОБРОВОЛЬНОЕ ПОЖЕРТВОВАНИЕ (БЕЗ РЕКЛАМЫ)
+  ========================================================================= -->
+  <section id="donate" class="py-16 sm:py-20" style="border-top: 1px solid var(--line)">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6">
+      <div class="kv-panel p-6 sm:p-8 text-center space-y-5">
+        <div class="inline-flex items-center gap-2 kv-badge ok">
+          <span>Без рекламы · Без майнеров · Без платных подписок</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold m-0">Поддержать разработку Kivra Launcher</h2>
+        <p class="text-sm max-w-2xl mx-auto m-0" style="color: var(--muted)">
+          Лаунчер полностью бесплатный и остаётся без рекламы. Если вам нравится Kivra, вы можете добровольно поддержать проект на сервера сигналинга, обновления и подпись сборок.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
+          <div class="kv-item p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="font-bold text-sm">Boosty / Донат</div>
+              <div class="text-xs mt-1" style="color: var(--muted)">Разовая поддержка или подписка по желанию</div>
+            </div>
+            <button type="button" data-donate-key="boosty" class="donate-btn kv-btn primary w-full text-xs">Поддержать на Boosty</button>
+          </div>
+          <div class="kv-item p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="font-bold text-sm">DonationAlerts</div>
+              <div class="text-xs mt-1" style="color: var(--muted)">Удобная оплата картой и быстрый перевод</div>
+            </div>
+            <button type="button" data-donate-key="da" class="donate-btn kv-btn w-full text-xs">Открыть DonationAlerts</button>
+          </div>
+          <div class="kv-item p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="font-bold text-sm">USDT (TRC-20) / TON</div>
+              <div id="donate-crypto-preview" class="text-[11px] font-mono mt-1 truncate" style="color: var(--muted)">Укажите кошелёк в SITE_CONFIG</div>
+            </div>
+            <button type="button" data-donate-key="crypto" class="donate-btn kv-btn w-full text-xs">Скопировать адрес</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="py-10 px-4 sm:px-6 text-xs" style="border-top: 1px solid var(--line); color: var(--muted)">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <strong style="color: var(--text)">Kivra Launcher</strong>
+        <span class="kv-badge font-mono">v1.4.0</span>
+      </div>
+      <span>Не является официальным продуктом Minecraft и не связан с Mojang Studios или Microsoft.</span>
+    </div>
+  </footer>
+
+  <!-- Модальное окно скачивания -->
+  <div id="dl-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="kv-panel max-w-lg w-full p-6 space-y-4 relative">
+      <button id="dl-close" type="button" class="kv-btn absolute top-4 right-4 py-1 px-2.5 text-xs">✕</button>
+      <h3 id="dl-title" class="text-lg font-extrabold m-0 pr-8">Загрузка Kivra Launcher</h3>
+      <p id="dl-desc" class="text-xs m-0 leading-relaxed" style="color: var(--muted)"></p>
+      <div class="kv-item p-3.5 text-xs font-mono space-y-2 break-all">
+        <div><span style="color: var(--muted)">Файл:</span> <span id="dl-filename" style="color: var(--text)"></span></div>
+        <div id="dl-url-row"><span style="color: var(--muted)">Источник:</span> <span id="dl-url-text" style="color: var(--muted)"></span></div>
+        <div id="dl-sha-row"><span style="color: var(--muted)">SHA-256:</span> <span id="dl-sha" style="color: var(--accent)"></span></div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="dl-copy-sha" type="button" class="kv-btn text-xs">Копировать SHA-256</button>
+        <a id="dl-retry-link" href="#" download class="kv-btn primary text-xs">Скачать файл</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Настройка публичных ссылок (чтобы скачивание работало у всех, а не только у вас на ПК)
+    const SITE_CONFIG = {
+      // Укажите 'ВашНик/KivraLauncher' после публикации релиза на GitHub (или передайте ?repo=ВашНик/KivraLauncher в URL)
+      githubRepo: new URLSearchParams(window.location.search).get('repo') || localStorage.getItem('kivra_github_repo') || '',
+      // Или прямую ссылку на папку с файлами на вашем сервере (например 'https://kivra.example.com/downloads/')
+      mirrorBaseUrl: new URLSearchParams(window.location.search).get('mirror') || localStorage.getItem('kivra_mirror_url') || '',
+      donations: {
+        boosty: 'https://boosty.to/',
+        da: 'https://www.donationalerts.com/',
+        crypto: 'Укажите ваш USDT TRC-20 / TON адрес в SITE_CONFIG.donations.crypto',
+      },
+    };
+
+    const DOWNLOADS = {
+      'win-setup': {
+        title: 'Kivra Launcher для Windows (Установщик)',
+        filename: 'KivraLauncher-Setup-1.4.0.exe',
+        localHref: '../dist/KivraLauncher-Setup-1.4.0.exe',
+        hostedRel: './downloads/KivraLauncher-Setup-1.4.0.exe',
+        sizeLabel: '78.6 МБ',
+        sha: '96afe5303b121120d989e088d71b0db50261a1426c4c13f1320a1bd4d0de1878',
+        desc: 'Полный офлайн-установщик для Windows: Java Edition, Bedrock Edition, MCPEDL, видео/4K-экран, кастомный фото/видео-фон и встроенный CurseForge.',
+      },
+      'win-portable': {
+        title: 'Kivra Launcher для Windows (Portable)',
+        filename: 'KivraLauncher-Portable-1.4.0.exe',
+        localHref: '../dist/KivraLauncher-Portable-1.4.0.exe',
+        hostedRel: './downloads/KivraLauncher-Portable-1.4.0.exe',
+        sizeLabel: '78.4 МБ',
+        sha: 'a5c18a778fc0d305bed9b68912bd213020eeaf3c5737f4c3f9dbfa630678bb19',
+        desc: 'Полная портативная версия для Windows (без установки).',
+      },
+      'linux-zip': {
+        title: 'Kivra Launcher для Linux x64 (.zip)',
+        filename: 'KivraLauncher-Linux-1.4.0-x64.zip',
+        localHref: '../dist/KivraLauncher-Linux-1.4.0-x64.zip',
+        hostedRel: './downloads/KivraLauncher-Linux-1.4.0-x64.zip',
+        sizeLabel: '103.7 МБ',
+        sha: '9c01979083acb5f38280a0cb7c644de4f3e80ff433eeccf962f50b2ad3bd5734',
+        desc: 'Распакуйте и запустите ./kivra-launcher (chmod +x kivra-launcher). Для AppImage / .deb запустите npm run dist:linux.',
+      },
+      'mac-dmg': {
+        title: 'Kivra Launcher для macOS (.dmg / .zip)',
+        filename: 'KivraLauncher-macOS-1.4.0-arm64.dmg',
+        localHref: '../dist/KivraLauncher-macOS-1.4.0-arm64.dmg',
+        hostedRel: './downloads/KivraLauncher-macOS-1.4.0-arm64.dmg',
+        sizeLabel: 'x64 + arm64',
+        sha: '',
+        desc: 'Пакет macOS собирается на Mac (npm run dist:mac) или автоматически через GitHub Actions (.github/workflows/build.yml).',
+      },
+    };
+
+    const DISCOVER_DATA = {
+      modrinth: [
+        { name: 'Sodium', meta: '98.4 млн загрузок · jellysquid3', desc: 'Увеличивает FPS в 2–4 раза и убирает микрофризы.' },
+        { name: 'Iris Shaders', meta: '56.2 млн загрузок · coderbot', desc: 'Поддержка современных шейдеров вместе с Sodium.' },
+        { name: 'Lithium', meta: '61.4 млн загрузок · jellysquid3', desc: 'Ускоряет физику мира и тики без изменения механик.' },
+        { name: 'FerriteCore', meta: '49.2 млн загрузок · malte0811', desc: 'Снижает потребление оперативной памяти до 40%.' },
+      ],
+      curseforge: [
+        { name: 'Create', meta: '124.8 млн загрузок · simibubi', desc: 'Механизмы и поезда. Работает сразу без ввода ключа!' },
+        { name: 'Just Enough Items (JEI)', meta: '342.0 млн загрузок · mezz', desc: 'Все крафты и рецепты прямо в инвентаре.' },
+        { name: "Xaero's Minimap", meta: '168.9 млн загрузок · xaero96', desc: 'Мини-карта с точками смерти и радаром игроков.' },
+        { name: 'Mouse Tweaks', meta: '215.0 млн загрузок · YaLTeR', desc: 'Быстрое перемещение предметов в сундуках.' },
+      ],
+      mcpedl: [
+        { name: 'Actions & Stuff', meta: '4.8 млн · Только Windows', desc: '3D-анимации персонажа, мобов и предметов для Bedrock.' },
+        { name: 'Realistic Biomes', meta: '1.3 млн · Только Windows', desc: 'Улучшенное небо, свет и погода для Bedrock.' },
+      ],
+    };
+
+    function cubeSvg(hue, size = 24) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="12,2 21,7 12,12 3,7" fill="hsl(${hue} 85% 68%)"/>
+        <polygon points="3,7 12,12 12,22 3,17" fill="hsl(${hue} 70% 50%)"/>
+        <polygon points="21,7 12,12 12,22 21,17" fill="hsl(${hue} 65% 36%)"/>
+      </svg>`;
+    }
+
+    function showToast(text) {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto kv-item px-4 py-3 text-xs font-semibold shadow-2xl';
+      el.style.borderColor = 'var(--accent)';
+      el.textContent = text;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      const hue = theme === 'dark' ? 215 : 154;
+      document.getElementById('brand-cube').innerHTML = cubeSvg(hue, 26);
+      document.getElementById('app-top-cube').innerHTML = cubeSvg(hue, 22);
+      document.querySelectorAll('.theme-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-theme-pick') === theme));
+    }
+
+    let currentOs = 'windows';
+    function selectOs(os) {
+      currentOs = os;
+      document.querySelectorAll('.hero-os-tab').forEach((b) => b.classList.toggle('active', b.getAttribute('data-os') === os));
+      const heroLabel = document.getElementById('hero-dl-label');
+      const altBtn = document.getElementById('btn-hero-alt');
+      const meta = document.getElementById('hero-file-meta');
+      const note = document.getElementById('hero-bedrock-note');
+      const appOsChip = document.getElementById('app-os-chip');
+      const bdCard = document.getElementById('preview-bedrock-card');
+      const noBdNote = document.getElementById('preview-no-bedrock-note');
+      const osNameEl = document.getElementById('preview-os-name');
+      const discBedrockBtn = document.getElementById('disc-bedrock-btn');
+
+      if (os === 'windows') {
+        heroLabel.textContent = 'Скачать для Windows (Установщик .exe)';
+        altBtn.style.display = '';
+        meta.textContent = `${DOWNLOADS['win-setup'].filename} · ${DOWNLOADS['win-setup'].sizeLabel}`;
+        note.className = 'kv-badge ok';
+        note.textContent = '✓ Java + Minecraft: Bedrock Edition и MCPEDL включены';
+        appOsChip.textContent = 'ОС: Windows';
+        bdCard.classList.remove('hidden');
+        noBdNote.classList.add('hidden');
+        discBedrockBtn.classList.remove('hidden');
+      } else if (os === 'linux') {
+        heroLabel.textContent = 'Скачать для Linux x64 (.zip)';
+        altBtn.style.display = 'none';
+        meta.textContent = `${DOWNLOADS['linux-zip'].filename} · ${DOWNLOADS['linux-zip'].sizeLabel}`;
+        note.className = 'kv-badge accent';
+        note.textContent = 'Java Edition · Bedrock только на Windows';
+        appOsChip.textContent = 'ОС: Linux';
+        osNameEl.textContent = 'Linux';
+        bdCard.classList.add('hidden');
+        noBdNote.classList.remove('hidden');
+        discBedrockBtn.classList.add('hidden');
+      } else {
+        heroLabel.textContent = 'Скачать / Собрать для macOS';
+        altBtn.style.display = 'none';
+        meta.textContent = 'Universal Apple Silicon & Intel · npm run dist:mac';
+        note.className = 'kv-badge accent';
+        note.textContent = 'Java Edition · Bedrock только на Windows';
+        appOsChip.textContent = 'ОС: macOS';
+        osNameEl.textContent = 'macOS';
+        bdCard.classList.add('hidden');
+        noBdNote.classList.remove('hidden');
+        discBedrockBtn.classList.add('hidden');
+      }
+    }
+
+    async function urlExists(u) {
+      try {
+        const res = await fetch(u, { method: 'HEAD' });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    }
+
+    async function resolveDownloadUrl(item) {
+      if (SITE_CONFIG.mirrorBaseUrl) {
+        return { url: SITE_CONFIG.mirrorBaseUrl.replace(/\/$/, '') + '/' + item.filename, source: 'mirror', ready: true };
+      }
+      if (SITE_CONFIG.githubRepo) {
+        return { url: `https://github.com/${SITE_CONFIG.githubRepo.trim()}/releases/latest/download/${item.filename}`, source: 'github', ready: true };
+      }
+      if (window.location.protocol === 'file:') {
+        // Локальное открытие прямо из папки проекта
+        return { url: item.localHref, source: 'local-file', ready: item.filename !== 'KivraLauncher-macOS-1.4.0-arm64.dmg' };
+      }
+      // На веб-хостинге пробуем ./downloads/ и ../dist/
+      if (await urlExists(item.hostedRel)) return { url: item.hostedRel, source: 'server', ready: true };
+      if (await urlExists(item.localHref)) return { url: item.localHref, source: 'server', ready: true };
+      return { url: '', source: 'missing', ready: false };
+    }
+
+    async function triggerDownload(targetKey) {
+      const item = DOWNLOADS[targetKey];
+      if (!item) return;
+
+      const resolved = await resolveDownloadUrl(item);
+      const modal = document.getElementById('dl-modal');
+      document.getElementById('dl-title').textContent = item.title;
+      document.getElementById('dl-filename').textContent = item.filename;
+      document.getElementById('dl-url-text').textContent = resolved.url || 'Не указан внешний URL (только локальный ПК)';
+
+      const shaRow = document.getElementById('dl-sha-row');
+      const copyBtn = document.getElementById('dl-copy-sha');
+      const retry = document.getElementById('dl-retry-link');
+
+      if (item.sha) {
+        shaRow.classList.remove('hidden');
+        copyBtn.classList.remove('hidden');
+        document.getElementById('dl-sha').textContent = item.sha;
+      } else {
+        shaRow.classList.add('hidden');
+        copyBtn.classList.add('hidden');
+      }
+
+      if (resolved.ready && resolved.url) {
+        document.getElementById('dl-desc').textContent = item.desc;
+        retry.href = resolved.url;
+        retry.setAttribute('download', item.filename);
+        retry.textContent = 'Скачать файл';
+        modal.classList.remove('hidden');
+
+        const a = document.createElement('a');
+        a.href = resolved.url;
+        a.download = item.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Скачивание: ' + item.filename);
+      } else {
+        document.getElementById('dl-desc').textContent =
+          'Файл не найден на этом веб-сервере. Чтобы скачивание работало у всех пользователей в сети, загрузите релизы из папки dist/ на GitHub Releases и нажмите «Указать ссылку / GitHub» внизу раздела загрузок (или скопируйте файлы в папку website/downloads/ вашего хостинга).';
+        retry.href = '#downloads';
+        retry.removeAttribute('download');
+        retry.textContent = 'Настроить источник';
+        retry.onclick = () => modal.classList.add('hidden');
+        modal.classList.remove('hidden');
+        showToast('Нужна публичная ссылка (GitHub Releases или downloads/)');
+      }
+    }
+
+    function renderDiscover(src = 'modrinth') {
+      const box = document.getElementById('discover-list');
+      const items = DISCOVER_DATA[src] || DISCOVER_DATA.modrinth;
+      box.innerHTML = items.map((m) => `
+        <div class="kv-item p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-sm">${m.name}</div>
+            <div class="text-[11px]" style="color: var(--muted)">${m.meta}</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">${m.desc}</div>
+          </div>
+          <button type="button" class="kv-btn primary text-xs py-1.5 px-3 flex-shrink-0" onclick="showToast('Установлен: ${m.name.replace(/'/g, '')}')">Установить</button>
+        </div>
+      `).join('');
+    }
+
+    let skinTurned = false;
+    let capeGreen = true;
+    function drawSkin() {
+      const c = document.getElementById('skin-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      const capeMain = capeGreen ? '#2ecf8a' : '#4a86ff';
+      const capeDark = capeGreen ? '#15754e' : '#264d9e';
+
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(80, 184, 34, 8, 0, 0, Math.PI * 2); ctx.fill();
+      if (!skinTurned) { ctx.fillStyle = capeDark; ctx.fillRect(54, 68, 52, 74); }
+      ctx.fillStyle = '#1f293d'; ctx.fillRect(62, 122, 17, 56); ctx.fillRect(81, 122, 17, 56);
+      ctx.fillStyle = '#2ecf8a'; ctx.fillRect(60, 68, 40, 54);
+      ctx.fillStyle = '#249e6b'; ctx.fillRect(44, 68, 15, 50); ctx.fillRect(101, 68, 15, 50);
+      ctx.fillStyle = '#f1c27d'; ctx.fillRect(44, 108, 15, 10); ctx.fillRect(101, 108, 15, 10);
+      ctx.fillRect(60, 26, 40, 40);
+      ctx.fillStyle = '#33251d'; ctx.fillRect(60, 26, 40, 11);
+
+      if (!skinTurned) {
+        ctx.fillStyle = '#fff'; ctx.fillRect(66, 44, 8, 5); ctx.fillRect(86, 44, 8, 5);
+        ctx.fillStyle = '#2e7ce6'; ctx.fillRect(69, 44, 5, 5); ctx.fillRect(86, 44, 5, 5);
+      } else {
+        ctx.fillRect(60, 26, 40, 34);
+        ctx.fillStyle = capeMain; ctx.fillRect(56, 68, 48, 84);
+        ctx.fillStyle = '#fff'; ctx.fillRect(74, 90, 12, 12);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setTheme('dark');
+      const ua = navigator.userAgent.toLowerCase();
+      selectOs(ua.includes('mac') ? 'macos' : (ua.includes('linux') && !ua.includes('android')) ? 'linux' : 'windows');
+      renderDiscover('modrinth');
+      drawSkin();
+
+      document.getElementById('donate-crypto-preview').textContent = SITE_CONFIG.donations.crypto;
+
+      document.querySelectorAll('.theme-btn').forEach((b) => b.addEventListener('click', () => setTheme(b.getAttribute('data-theme-pick'))));
+      document.querySelectorAll('.hero-os-tab').forEach((b) => b.addEventListener('click', () => selectOs(b.getAttribute('data-os'))));
+
+      document.getElementById('btn-hero-download').addEventListener('click', () => {
+        if (currentOs === 'windows') triggerDownload('win-setup');
+        else if (currentOs === 'linux') triggerDownload('linux-zip');
+        else triggerDownload('mac-dmg');
+      });
+      document.getElementById('btn-hero-alt').addEventListener('click', () => triggerDownload('win-portable'));
+      document.querySelectorAll('.dl-btn').forEach((b) => b.addEventListener('click', () => triggerDownload(b.getAttribute('data-dl-target'))));
+
+      document.getElementById('dl-close').addEventListener('click', () => document.getElementById('dl-modal').classList.add('hidden'));
+      document.getElementById('dl-copy-sha').addEventListener('click', () => {
+        navigator.clipboard.writeText(document.getElementById('dl-sha').textContent).then(() => showToast('SHA-256 скопирован'));
+      });
+      document.querySelectorAll('.copy-cmd-btn').forEach((b) => b.addEventListener('click', () => {
+        const c = b.getAttribute('data-copy');
+        navigator.clipboard.writeText(c).then(() => showToast('Скопировано: ' + c));
+      }));
+
+      document.getElementById('btn-set-repo').addEventListener('click', () => {
+        const cur = SITE_CONFIG.githubRepo || 'Owner/KivraLauncher';
+        const val = prompt('Введите GitHub репозиторий (Owner/Repo) или прямой HTTPS URL папки загрузок:', cur);
+        if (val == null) return;
+        const clean = val.trim();
+        if (/^https?:\/\//i.test(clean)) {
+          SITE_CONFIG.mirrorBaseUrl = clean;
+          localStorage.setItem('kivra_mirror_url', clean);
+          showToast('Установлен URL зеркала загрузок');
+        } else {
+          SITE_CONFIG.githubRepo = clean;
+          localStorage.setItem('kivra_github_repo', clean);
+          showToast(clean ? `Установлен GitHub: ${clean}` : 'GitHub ссылка сброшена');
+        }
+      });
+
+      document.querySelectorAll('.donate-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          const k = b.getAttribute('data-donate-key');
+          const val = SITE_CONFIG.donations[k];
+          if (k === 'crypto') {
+            navigator.clipboard.writeText(val).then(() => showToast('Скопировано: ' + val));
+          } else if (val && /^https?:\/\//i.test(val)) {
+            window.open(val, '_blank', 'noopener');
+            showToast('Спасибо за поддержку Kivra Launcher!');
+          }
+        });
+      });
+
+      const routeNames = { library: 'Библиотека', discover: 'Обзор', skins: 'Скины', friends: 'Друзья', assistant: 'Помощник' };
+      document.querySelectorAll('.rail-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          const tab = b.getAttribute('data-tab');
+          document.querySelectorAll('.rail-btn').forEach((x) => x.classList.toggle('active', x === b));
+          document.getElementById('app-route-title').textContent = routeNames[tab] || 'Kivra';
+          Object.keys(routeNames).forEach((k) => document.getElementById('view-' + k).classList.toggle('hidden', k !== tab));
+        });
+      });
+
+      document.querySelectorAll('.disc-src-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          document.querySelectorAll('.disc-src-btn').forEach((x) => x.classList.toggle('active', x === b));
+          renderDiscover(b.getAttribute('data-disc-src'));
+        });
+      });
+      document.querySelectorAll('.demo-play-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          const name = b.getAttribute('data-launch');
+          document.getElementById('app-run-chip').innerHTML = `<span class="w-2 h-2 rounded-full" style="background: var(--accent)"></span><span>${name} · запущена</span>`;
+          showToast('Запускаю сборку: ' + name);
+        });
+      });
+      document.getElementById('btn-skin-turn').addEventListener('click', () => { skinTurned = !skinTurned; drawSkin(); });
+      document.getElementById('btn-skin-cape').addEventListener('click', () => { capeGreen = !capeGreen; skinTurned = true; drawSkin(); });
+    });
+  </script>
+</body>
+</html>

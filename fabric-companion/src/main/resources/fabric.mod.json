@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "voxira_social",
+  "version": "0.1.0",
+  "name": "Voxira Social Companion",
+  "description": "In-game friends overlay, LAN invite bridge, and hot-join IPC client for Voxira Launcher.",
+  "authors": ["Voxira Launcher"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.voxira.social.VoxiraSocialMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": ">=1.20.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

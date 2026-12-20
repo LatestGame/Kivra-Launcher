@@ -1,0 +1,67 @@
+name: Build Kivra Launcher
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            cmd: npm run dist:win
+          - os: macos-latest
+            cmd: npm run dist:mac
+          - os: ubuntu-latest
+            cmd: npm run dist:linux
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # Ключи читаются лаунчером во время работы из src/main/builtin.json, поэтому кладём их в файл перед сборкой.
+      - name: Write builtin.json from secrets
+        shell: bash
+        env:
+          CUBIC_CURSEFORGE_KEY: ${{ secrets.CUBIC_CURSEFORGE_KEY }}
+          CUBIC_MS_CLIENT_ID: ${{ secrets.CUBIC_MS_CLIENT_ID }}
+        run: node -e "const o={};if(process.env.CUBIC_CURSEFORGE_KEY)o.curseforgeKey=process.env.CUBIC_CURSEFORGE_KEY;if(process.env.CUBIC_MS_CLIENT_ID)o.msClientId=process.env.CUBIC_MS_CLIENT_ID;require('fs').writeFileSync('src/main/builtin.json',JSON.stringify(o))"
+      - run: ${{ matrix.cmd }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kivra-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.tar.gz
+          if-no-files-found: ignore
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
