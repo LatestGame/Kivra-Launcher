@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark" class="scroll-smooth">
+<html lang="ru" data-theme="green" class="scroll-smooth">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -72,6 +72,10 @@
       margin: 0;
       transition: background-color 0.2s ease, color 0.2s ease;
     }
+    .shot-frame { aspect-ratio: 16 / 9.2; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--bg); }
+    .shot-frame img { display: block; width: 135%; max-width: none; transform-origin: 0 0; transition: transform .35s ease; }
+    .shot-card:hover .shot-frame img { transform: scale(1.03); }
+    .shot-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 18px 40px var(--glow); }
     .font-mono { font-family: "JetBrains Mono", monospace; }
 
     .kv-bar { background: color-mix(in srgb, var(--bar) 88%, transparent); border-bottom: 1px solid var(--line); backdrop-filter: blur(16px); }
@@ -147,14 +151,14 @@
         <a href="#preview" class="hover:text-[var(--text)] transition">Интерфейс</a>
         <a href="#video-demo" class="hover:text-[var(--text)] transition">Видео-обзор</a>
         <a href="#features" class="hover:text-[var(--text)] transition">Возможности</a>
+        <a href="#screens" class="hover:text-[var(--text)] transition">Скриншоты</a>
         <a href="#downloads" class="hover:text-[var(--text)] transition">Скачать</a>
-        <a href="#donate" class="hover:text-[var(--text)] transition">Поддержать</a>
       </nav>
 
       <div class="flex items-center gap-2">
         <div class="kv-seg hidden sm:inline-flex" title="Тема интерфейса Kivra">
-          <button type="button" data-theme-pick="dark" class="theme-btn active">Синяя</button>
-          <button type="button" data-theme-pick="green" class="theme-btn">Зелёная</button>
+          <button type="button" data-theme-pick="green" class="theme-btn active">Зелёная</button>
+          <button type="button" data-theme-pick="dark" class="theme-btn">Синяя</button>
           <button type="button" data-theme-pick="light" class="theme-btn">Светлая</button>
         </div>
         <a href="#downloads" class="kv-btn primary">
@@ -418,6 +422,60 @@
   <!-- ========================================================================
        4. ВОЗМОЖНОСТИ KIVRA LAUNCHER
   ========================================================================= -->
+  <section id="screens" class="py-16 sm:py-20" style="border-top: 1px solid var(--line)">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+      <div class="text-center">
+        <span class="kv-badge accent mb-2">Скриншоты версии 1.4</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold m-0">Как выглядит Kivra Launcher</h2>
+        <p class="text-sm mt-2" style="color: var(--muted)">Настоящие скриншоты лаунчера. Нажмите на картинку, чтобы открыть её целиком.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <a href="./screens/library.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/library.jpg" alt="Библиотека — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Библиотека</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Все сборки, «Продолжить игру» и Bedrock в одном месте</div>
+          </div>
+        </a>
+        <a href="./screens/discover.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/discover.jpg" alt="Каталог модов — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Каталог модов</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Живой поиск по Modrinth и CurseForge, установка в один клик</div>
+          </div>
+        </a>
+        <a href="./screens/project.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/project.jpg" alt="Страница мода — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Страница мода</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Описание, версии, галерея и совместимость — как на Modrinth</div>
+          </div>
+        </a>
+        <a href="./screens/servers.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/servers.jpg" alt="Серверы — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Серверы</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Популярные серверы с онлайном и пингом, вход одной кнопкой</div>
+          </div>
+        </a>
+        <a href="./screens/friends.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/friends.jpg" alt="Друзья и чат — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Друзья и чат</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Чат, звонки и отправка сборок друзьям</div>
+          </div>
+        </a>
+        <a href="./screens/settings.jpg" target="_blank" rel="noopener" class="kv-card shot-card block overflow-hidden group">
+          <div class="shot-frame"><img src="./screens/settings.jpg" alt="Настройки — Kivra Launcher" loading="lazy" decoding="async" /></div>
+          <div class="p-4 text-left">
+            <div class="font-bold text-sm">Настройки</div>
+            <div class="text-xs mt-1" style="color: var(--muted)">Темы, 21 язык, Java, загрузки и система</div>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
   <section id="features" class="py-16 sm:py-24" style="border-top: 1px solid var(--line)">
     <div class="max-w-7xl mx-auto px-4 sm:px-6">
       <div class="text-center max-w-2xl mx-auto mb-12">
@@ -480,11 +538,11 @@
           <div class="space-y-2.5">
             <button type="button" data-dl-target="win-setup" class="dl-btn kv-btn primary w-full justify-between">
               <span>Установщик (.exe)</span>
-              <span class="font-mono text-xs opacity-90">78.6 МБ</span>
+              <span class="font-mono text-xs opacity-90">78.7 МБ</span>
             </button>
             <button type="button" data-dl-target="win-portable" class="dl-btn kv-btn w-full justify-between">
               <span>Portable (.exe)</span>
-              <span class="font-mono text-xs" style="color: var(--muted)">78.4 МБ</span>
+              <span class="font-mono text-xs" style="color: var(--muted)">78.5 МБ</span>
             </button>
           </div>
         </div>
@@ -503,7 +561,7 @@
           <div class="space-y-2.5">
             <button type="button" data-dl-target="linux-zip" class="dl-btn kv-btn primary w-full justify-between">
               <span>Скачать Linux x64 (.zip)</span>
-              <span class="font-mono text-xs opacity-90">103.7 МБ</span>
+              <span class="font-mono text-xs opacity-90">99.1 МБ</span>
             </button>
             <div class="kv-item p-2.5 flex items-center justify-between gap-2 text-[11px] font-mono">
               <code class="truncate">npm run dist:linux</code>
@@ -537,7 +595,7 @@
       </div>
 
       <!-- Подсказка для раздачи друзьям/пользователям -->
-      <div id="host-hint-box" class="kv-item mt-8 p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="color: var(--muted)">
+      <div id="host-hint-box" class="hidden kv-item mt-8 p-4 text-xs flex flex-wrap items-center justify-between gap-3" style="color: var(--muted)">
         <div>
           <strong style="color: var(--text)">Чтобы лаунчер скачивался не только у вас, но и у других людей:</strong>
           загрузите файлы из папки <code class="font-mono">dist/</code> на GitHub Releases (workflow уже готов в <code class="font-mono">.github/workflows/build.yml</code>) и впишите свой <code class="font-mono">githubRepo</code> в <code class="font-mono">SITE_CONFIG</code> этого файла, либо положите файлы рядом в <code class="font-mono">website/downloads/</code> на веб-сервере.
@@ -550,44 +608,6 @@
   <!-- ========================================================================
        6. ДОБРОВОЛЬНОЕ ПОЖЕРТВОВАНИЕ (БЕЗ РЕКЛАМЫ)
   ========================================================================= -->
-  <section id="donate" class="py-16 sm:py-20" style="border-top: 1px solid var(--line)">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6">
-      <div class="kv-panel p-6 sm:p-8 text-center space-y-5">
-        <div class="inline-flex items-center gap-2 kv-badge ok">
-          <span>Без рекламы · Без майнеров · Без платных подписок</span>
-        </div>
-        <h2 class="text-2xl sm:text-3xl font-extrabold m-0">Поддержать разработку Kivra Launcher</h2>
-        <p class="text-sm max-w-2xl mx-auto m-0" style="color: var(--muted)">
-          Лаунчер полностью бесплатный и остаётся без рекламы. Если вам нравится Kivra, вы можете добровольно поддержать проект на сервера сигналинга, обновления и подпись сборок.
-        </p>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
-          <div class="kv-item p-4 flex flex-col justify-between gap-3">
-            <div>
-              <div class="font-bold text-sm">Boosty / Донат</div>
-              <div class="text-xs mt-1" style="color: var(--muted)">Разовая поддержка или подписка по желанию</div>
-            </div>
-            <button type="button" data-donate-key="boosty" class="donate-btn kv-btn primary w-full text-xs">Поддержать на Boosty</button>
-          </div>
-          <div class="kv-item p-4 flex flex-col justify-between gap-3">
-            <div>
-              <div class="font-bold text-sm">DonationAlerts</div>
-              <div class="text-xs mt-1" style="color: var(--muted)">Удобная оплата картой и быстрый перевод</div>
-            </div>
-            <button type="button" data-donate-key="da" class="donate-btn kv-btn w-full text-xs">Открыть DonationAlerts</button>
-          </div>
-          <div class="kv-item p-4 flex flex-col justify-between gap-3">
-            <div>
-              <div class="font-bold text-sm">USDT (TRC-20) / TON</div>
-              <div id="donate-crypto-preview" class="text-[11px] font-mono mt-1 truncate" style="color: var(--muted)">Укажите кошелёк в SITE_CONFIG</div>
-            </div>
-            <button type="button" data-donate-key="crypto" class="donate-btn kv-btn w-full text-xs">Скопировать адрес</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <footer class="py-10 px-4 sm:px-6 text-xs" style="border-top: 1px solid var(--line); color: var(--muted)">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
       <div class="flex items-center gap-2">
@@ -623,11 +643,6 @@
       githubRepo: new URLSearchParams(window.location.search).get('repo') || localStorage.getItem('kivra_github_repo') || 'LatestGame/Kivra-Launcher',
       // Или прямую ссылку на папку с файлами на вашем сервере (например 'https://kivra.example.com/downloads/')
       mirrorBaseUrl: new URLSearchParams(window.location.search).get('mirror') || localStorage.getItem('kivra_mirror_url') || '',
-      donations: {
-        boosty: 'https://boosty.to/',
-        da: 'https://www.donationalerts.com/',
-        crypto: 'Укажите ваш USDT TRC-20 / TON адрес в SITE_CONFIG.donations.crypto',
-      },
     };
 
     const DOWNLOADS = {
@@ -884,13 +899,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      setTheme('dark');
+      setTheme('green');
       const ua = navigator.userAgent.toLowerCase();
       selectOs(ua.includes('mac') ? 'macos' : (ua.includes('linux') && !ua.includes('android')) ? 'linux' : 'windows');
       renderDiscover('modrinth');
       drawSkin();
-
-      document.getElementById('donate-crypto-preview').textContent = SITE_CONFIG.donations.crypto;
 
       document.querySelectorAll('.theme-btn').forEach((b) => b.addEventListener('click', () => setTheme(b.getAttribute('data-theme-pick'))));
       document.querySelectorAll('.hero-os-tab').forEach((b) => b.addEventListener('click', () => selectOs(b.getAttribute('data-os'))));
@@ -926,19 +939,6 @@
           localStorage.setItem('kivra_github_repo', clean);
           showToast(clean ? `Установлен GitHub: ${clean}` : 'GitHub ссылка сброшена');
         }
-      });
-
-      document.querySelectorAll('.donate-btn').forEach((b) => {
-        b.addEventListener('click', () => {
-          const k = b.getAttribute('data-donate-key');
-          const val = SITE_CONFIG.donations[k];
-          if (k === 'crypto') {
-            navigator.clipboard.writeText(val).then(() => showToast('Скопировано: ' + val));
-          } else if (val && /^https?:\/\//i.test(val)) {
-            window.open(val, '_blank', 'noopener');
-            showToast('Спасибо за поддержку Kivra Launcher!');
-          }
-        });
       });
 
       const routeNames = { library: 'Библиотека', discover: 'Обзор', skins: 'Скины', friends: 'Друзья', assistant: 'Помощник' };
