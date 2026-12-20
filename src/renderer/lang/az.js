@@ -1107,3 +1107,6 @@ window.I18N.dict("az", {
   "Сборки, аккаунты и ключи не затрагиваются.": "Yığımlar, hesablar və açarlar dəyişmir.",
   "Контент": "Məzmun"
 });
+
+// --- страница Bedrock-аддона ---
+window.I18N.dict("az", {"Страница на MCPEDL":"MCPEDL səhifəsi"});

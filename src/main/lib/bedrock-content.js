@@ -113,6 +113,12 @@ async function searchMcpedl({ query = '', classId = '', sort = 'popular', limit 
         fileUrl: best ? best.downloadUrl : null,
         fileName: best ? (best.filename || best.name || slug + '.mcpack') : null,
         restricted: !best,
+        // для страницы мода: у MCPEDL нет отдельного API страницы, всё берём из выдачи
+        summary: String(x.summary || x.short_description || '').slice(0, 20000),
+        gallery: (Array.isArray(x.submission_images) ? x.submission_images : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 30),
+        versions: (Array.isArray(x.tags) ? x.tags : []).map((t) => t && t.name).filter((n) => typeof n === 'string' && /^\d+\.\d+(\.\d+)?$/.test(n)),
+        categories: (Array.isArray(x.cf_tags) ? x.cf_tags : []).map((t) => t && t.name).filter((n) => typeof n === 'string').slice(0, 6),
+        updated: x.update_date ? String(x.update_date).replace(' ', 'T') : null,
       });
     }
   }

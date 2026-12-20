@@ -1107,3 +1107,6 @@ window.I18N.dict("vi", {
   "Сборки, аккаунты и ключи не затрагиваются.": "Không ảnh hưởng đến bản cài, tài khoản và khóa.",
   "Контент": "Nội dung"
 });
+
+// --- страница Bedrock-аддона ---
+window.I18N.dict("vi", {"Страница на MCPEDL":"Trang trên MCPEDL"});

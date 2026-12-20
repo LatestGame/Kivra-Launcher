@@ -1107,3 +1107,6 @@ window.I18N.dict("pl", {
   "Сборки, аккаунты и ключи не затрагиваются.": "Instancje, konta i klucze pozostają bez zmian.",
   "Контент": "Zawartość"
 });
+
+// --- страница Bedrock-аддона ---
+window.I18N.dict("pl", {"Страница на MCPEDL":"Strona na MCPEDL"});

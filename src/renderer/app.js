@@ -1887,9 +1887,9 @@ function drawBedrockResults() {
   if (!b.items.length) return box.append(h('div', { class: 'empty' }, 'Ничего не найдено.'));
   for (const m of b.items) {
     const busy = b.installing.has(m.id);
-    box.append(h('div', { class: 'item' },
-      itemIcon(m),
-      h('div', { class: 'body' },
+    box.append(h('div', { class: 'item', onmouseenter: () => { if (m.source === 'curseforge') prefetchDetails(m); } },
+      h('button', { class: 'item-open', title: tr('Открыть страницу'), onclick: () => openProject(m, 'bedrock') }, itemIcon(m)),
+      h('div', { class: 'body clickable', onclick: () => openProject(m, 'bedrock') },
         h('div', { class: 'title' }, m.title, ' ', h('span', { class: 'meta' }, m.author ? `от ${m.author} · ` : '', fmtNum(m.downloads) + tr(' загрузок'))),
         h('div', { class: 'desc' }, m.description),
         m.restricted ? h('div', { class: 'meta' }, m.source === 'mcpedl' ? 'Файл открывается через страницу mcpedl.com в браузере.' : 'Автор ограничил загрузку сторонними программами — установка по ссылке на сайте.') : null),
@@ -2254,7 +2254,7 @@ function refreshDiscoverBody() {
     const isPack = d.cat === 'modpack';
     const isInstalled = !isPack && d.installedKeys && (d.installedKeys.has(m.source + ':' + m.id) || (m.title && d.installedKeys.has('title:' + String(m.title).toLowerCase())));
     box.append(
-      h('div', { class: 'item' },
+      h('div', { class: 'item', onmouseenter: () => prefetchDetails(m), onmouseleave: () => { const t = prefetchTimers.get(m.id); if (t) { clearTimeout(t); prefetchTimers.delete(m.id); } } },
         h('button', { class: 'item-open', title: tr('Открыть страницу'), onclick: () => openProject(m, d.cat) }, itemIcon(m)),
         h('div', { class: 'body clickable', onclick: () => openProject(m, d.cat) },
           h('div', { class: 'title' }, m.title, ' ', h('span', { class: 'meta' }, m.author ? `от ${m.author} · ` : '', fmtNum(m.downloads) + tr(' загрузок'))),
@@ -2370,6 +2370,21 @@ async function loadDetails(source, id) {
   return data;
 }
 
+/** Наведение на мод в каталоге: страница грузится заранее и открывается мгновенно. */
+const prefetchTimers = new Map();
+function prefetchDetails(m) {
+  if (!m || !m.id || !m.source || detailsCache.has(m.source + ':' + m.id) || prefetchTimers.has(m.id)) return;
+  prefetchTimers.set(m.id, setTimeout(() => { prefetchTimers.delete(m.id); loadDetails(m.source, m.id).catch(() => {}); }, 120));
+}
+/** Разобранное описание кэшируется: повторные перерисовки страницы не разбирают Markdown заново. */
+const bodyNodes = new Map();
+function projectBody(p) {
+  const key = p.source + ':' + p.id;
+  let node = bodyNodes.get(key);
+  if (!node) { node = richText(p.body); bodyNodes.set(key, node); if (bodyNodes.size > 12) bodyNodes.delete(bodyNodes.keys().next().value); }
+  return node;
+}
+
 function openProject(m, cat) {
   sfx('open');
   go({ name: 'project', id: m.source + ':' + m.id, source: m.source, pid: m.id, cat: cat || state.discover.cat, tab: 'desc', preview: m });
@@ -2388,7 +2403,7 @@ function followLink(url) {
 const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function pmdInline(s) {
   const codes = [];
-  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  s = s.replace(/```([^`]+?)```|``([^`]+?)``|`([^`]+)`/g, (_, a, b, c) => { codes.push(a || b || c); return '\u0000' + (codes.length - 1) + '\u0000'; });
   s = s.replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, alt, url) => `<img alt="${escHtml(alt)}" src="${escHtml(url)}">`);
   s = s.replace(/\[([^\]]*(?:<img[^>]*>)?[^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (_, text, url) => `<a href="${escHtml(url)}">${text}</a>`);
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, pre, url) => `${pre}<a href="${escHtml(url)}">${escHtml(url)}</a>`);
@@ -2409,7 +2424,7 @@ function pmdToHtml(md) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const t = line.trim();
-    if (/^```/.test(t)) {
+    if (/^```[\w+-]*$/.test(t)) {
       flush();
       const code = [];
       while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
@@ -2507,10 +2522,10 @@ function compactVersions(list) {
   return [...groups.entries()].sort((a, b) => cmp(a[0], b[0])).map(([k, vs]) => (vs.length > 1 ? k + '.x' : vs[0]));
 }
 
-function projectSide(p) {
+function projectSide(p, bedrock) {
   const blocks = [];
   const vers = compactVersions(p.gameVersions || []);
-  if (vers.length) blocks.push(h('div', { class: 'pside-block' }, h('h3', {}, 'Совместимость'), h('div', { class: 'meta' }, 'Minecraft: Java Edition'),
+  if (vers.length) blocks.push(h('div', { class: 'pside-block' }, h('h3', {}, 'Совместимость'), h('div', { class: 'meta' }, bedrock ? 'Minecraft: Bedrock Edition' : 'Minecraft: Java Edition'),
     h('div', { class: 'chips' }, ...vers.slice(0, 24).map((v) => h('span', { class: 'chip' }, raw(v))), vers.length > 24 ? h('span', { class: 'chip' }, raw('+' + (vers.length - 24))) : null)));
   if ((p.loaders || []).length) blocks.push(h('div', { class: 'pside-block' }, h('h3', {}, 'Платформы'),
     h('div', { class: 'chips' }, ...p.loaders.map((l) => h('span', { class: 'chip' }, LOADER_TITLE[l] || raw(l))))));
@@ -2520,7 +2535,7 @@ function projectSide(p) {
     h('div', { class: 'meta' }, tr('Сервер:') + ' ' + tr(ENV_NAMES[env.server] || env.server || '—'))));
   const L = p.links || {};
   const links = [['issues', 'Сообщить о проблеме'], ['source', 'Исходный код'], ['wiki', 'Вики'], ['discord', 'Discord']].filter(([k]) => L[k]);
-  links.push(['site', p.source === 'curseforge' ? 'Страница на CurseForge' : 'Страница на Modrinth']);
+  links.push(['site', p.source === 'curseforge' ? 'Страница на CurseForge' : p.source === 'mcpedl' ? 'Страница на MCPEDL' : 'Страница на Modrinth']);
   blocks.push(h('div', { class: 'pside-block' }, h('h3', {}, 'Ссылки'),
     ...links.map(([k, label]) => h('button', { class: 'linkbtn pside-link', onclick: () => openLink(k === 'site' ? p.url : L[k]) }, icon('link'), label))));
   if (p.author) blocks.push(h('div', { class: 'pside-block' }, h('h3', {}, 'Автор'), h('div', {}, raw(p.author))));
@@ -2533,7 +2548,8 @@ function renderProject(r) {
   const cat = r.cat || 'mod';
   const isPack = cat === 'modpack';
   const root = h('div', { class: 'project-page' });
-  const cached = detailsCache.get(r.source + ':' + r.pid);
+  const isBedrock = cat === 'bedrock';
+  const cached = isBedrock && r.source === 'mcpedl' ? { data: mcpedlDetails(r.preview || {}) } : detailsCache.get(r.source + ':' + r.pid);
   const p = cached ? cached.data : null;
   const pv = p || r.preview || { title: '…' };
   if (!p) {
@@ -2542,9 +2558,10 @@ function renderProject(r) {
   const inst = getInst(d.instId);
   const m = { source: r.source, id: (p && p.id) || r.pid, title: pv.title, icon: pv.icon, url: pv.url };
   const key = cat + ':' + m.source + ':' + m.id;
-  const busy = d.installing.has(key);
-  const installed = !isPack && d.installedKeys && (d.installedKeys.has(m.source + ':' + m.id) || (m.title && d.installedKeys.has('title:' + String(m.title).toLowerCase())));
+  const busy = isBedrock ? state.bdisc.installing.has(r.pid) : d.installing.has(key);
+  const installed = !isPack && !isBedrock && d.installedKeys && (d.installedKeys.has(m.source + ':' + m.id) || (m.title && d.installedKeys.has('title:' + String(m.title).toLowerCase())));
   const doInstall = async () => {
+    if (isBedrock) { await installBedrockContent(r.preview || m); if (route() === r) render(); return; }
     if (isPack) { await installModpack(m, key); return; }
     if (!inst) return toast('Сначала создайте сборку', true);
     if (needsLoader(inst, cat)) return toast(VANILLA_NOTE, true);
@@ -2568,12 +2585,12 @@ function renderProject(r) {
           p && p.followers ? h('span', {}, icon('users'), raw(fmtNum(p.followers)), tr(r.source === 'curseforge' ? ' лайков' : ' подписчиков')) : null,
           ...((p && p.categories) || []).slice(0, 5).map((c) => h('span', { class: 'chip' }, CAT_RU[c] || raw(c))))),
       h('div', { class: 'pactions' },
-        !isPack && inst ? h('div', { class: 'meta' }, tr('В сборку:') + ' ' + inst.name) : null,
+        !isPack && !isBedrock && inst ? h('div', { class: 'meta' }, tr('В сборку:') + ' ' + inst.name) : isBedrock ? h('div', { class: 'meta' }, 'Minecraft: Bedrock Edition') : null,
         installBtn,
         h('button', { class: 'btn', onclick: () => openLink(pv.url || (p && p.url)) }, icon('link'), 'Сайт'))),
-    h('div', { class: 'tabs' }, tab('desc', 'Описание'), tab('versions', 'Версии'), p && p.gallery && p.gallery.length ? tab('gallery', `${tr('Галерея')} · ${p.gallery.length}`) : null));
+    h('div', { class: 'tabs' }, tab('desc', 'Описание'), isBedrock ? null : tab('versions', 'Версии'), p && p.gallery && p.gallery.length ? tab('gallery', `${tr('Галерея')} · ${p.gallery.length}`) : null));
   const main = h('div', { class: 'pmain' });
-  root.append(h('div', { class: 'pbody' }, main, p ? projectSide(p) : null));
+  root.append(h('div', { class: 'pbody' }, main, p ? projectSide(p, isBedrock) : null));
   if (r.error && !p) { main.append(h('div', { class: 'empty' }, r.error)); return root; }
   if (!p) { main.append(h('div', { class: 'empty' }, 'Загрузка…')); return root; }
   if (r.tab === 'gallery') {
@@ -2596,9 +2613,19 @@ function renderProject(r) {
         } }, 'Установить'))) : [h('div', { class: 'empty' }, 'Подходящих версий нет')]));
     }).catch((e) => box.replaceChildren(h('div', { class: 'empty' }, e.message)));
   } else {
-    main.append(h('div', { class: 'panel' }, richText(p.body)));
+    main.append(h('div', { class: 'panel' }, projectBody(p)));
   }
   return root;
+}
+
+/** Страница Bedrock-аддона с MCPEDL собирается из данных выдачи (отдельного API страницы у них нет). */
+function mcpedlDetails(m) {
+  return {
+    source: 'mcpedl', id: m.id, title: m.title, summary: m.description || '', icon: m.icon, downloads: m.downloads,
+    author: m.author || '', categories: m.categories || [], gameVersions: m.versions || [], loaders: [], environment: {},
+    gallery: (m.gallery || []).map((u) => ({ url: u, thumb: u, title: '' })), links: {}, updated: m.updated || null,
+    body: { kind: 'markdown', text: [m.summary || m.description || ''].concat((m.gallery || []).slice(0, 4).map((u) => '![](' + u + ')')).join('\n\n') }, url: m.url,
+  };
 }
 
 function openGalleryImage(list, g) {
@@ -3599,7 +3626,7 @@ function drawSkins() {
 
 // ---------- ИИ-помощник ----------
 const AI_KEY_URL = 'https://aistudio.google.com/apikey';
-const raw = (t) => document.createTextNode(String(t)); // ответы ИИ не переводим и не трогаем
+const raw = (t) => document.createTextNode(t == null ? '' : String(t)); // ответы ИИ не переводим и не трогаем
 
 /** Простая и безопасная разметка ответа (жирный, `код`, списки, заголовки, блоки кода, ссылки) — без innerHTML. */
 function mdInline(text) {

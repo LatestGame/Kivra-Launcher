@@ -1107,3 +1107,6 @@ window.I18N.dict("uz", {
   "Сборки, аккаунты и ключи не затрагиваются.": "To'plamlar, akkauntlar va kalitlarga ta'sir qilmaydi.",
   "Контент": "Kontent"
 });
+
+// --- страница Bedrock-аддона ---
+window.I18N.dict("uz", {"Страница на MCPEDL":"MCPEDL sahifasi"});

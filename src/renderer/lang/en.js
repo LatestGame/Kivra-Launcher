@@ -1107,3 +1107,6 @@ window.I18N.dict("en", {
   "Сборки, аккаунты и ключи не затрагиваются.": "Instances, accounts and keys are not affected.",
   "Контент": "Content"
 });
+
+// --- страница Bedrock-аддона ---
+window.I18N.dict("en", {"Страница на MCPEDL":"MCPEDL page"});
