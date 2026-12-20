@@ -1110,3 +1110,6 @@ window.I18N.dict("es", {
 
 // --- страница Bedrock-аддона ---
 window.I18N.dict("es", {"Страница на MCPEDL":"Página en MCPEDL"});
+
+// --- категории: шейдеры и модпаки ---
+window.I18N.dict("es", {"Атмосфера":"Atmósfera","Свечение":"Resplandor","Тени":"Sombras","Лёгкий":"Ligero","Мультиплеер":"Multijugador","Хардкор":"Desafiante","Квесты":"Misiones","Всё в одном":"Todo en uno","Для слабых ПК":"Para PC modestos","Для скриншотов":"Para capturas","Core-шейдеры":"Shaders core"});

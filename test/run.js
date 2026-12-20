@@ -1045,7 +1045,7 @@ test('Ely.by: скины (http -> https), skinOfEly, ofAccount, current и authl
 test('настройки: тема и число результатов проверяются', () => {
   useHome();
   const store = lib('store');
-  assert.strictEqual(store.getPublicSettings().theme, 'dark');
+  assert.strictEqual(store.getPublicSettings().theme, 'green');
   store.setSettings({ theme: 'light', searchLimit: 100 });
   let pub = store.getPublicSettings();
   assert.deepStrictEqual([pub.theme, pub.searchLimit], ['light', 100]);
@@ -1930,12 +1930,12 @@ test('серверы: проверка лицензии по началу вхо
   assert.ok(servers.CURATED.length >= 100);
 });
 
-test('темы: тёмно-синяя по умолчанию, зелёная сохранена, своя тема проверяет цвета', () => {
+test('темы: тёмно-зелёная по умолчанию, зелёная сохранена, своя тема проверяет цвета', () => {
   useHome();
   const store = lib('store');
-  assert.strictEqual(store.getPublicSettings().theme, 'dark');
-  store.setSettings({ theme: 'green' });
   assert.strictEqual(store.getPublicSettings().theme, 'green');
+  store.setSettings({ theme: 'dark' });
+  assert.strictEqual(store.getPublicSettings().theme, 'dark');
   store.setSettings({ theme: 'custom', customTheme: { accent: '#FF0000', bg: 'red; x', text: '#ffffff' } });
   const pub = store.getPublicSettings();
   assert.strictEqual(pub.theme, 'custom');

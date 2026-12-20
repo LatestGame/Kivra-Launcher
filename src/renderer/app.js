@@ -310,7 +310,7 @@ function renderChrome() {
   const acc = state.accounts.list.find((a) => a.id === state.accounts.selected);
   rail.replaceChildren(
     rb('home', 'Библиотека', r.name === 'library', () => go({ name: 'library' })),
-    rb('compass', 'Обзор: моды, модпаки, ресурспаки, шейдеры', r.name === 'discover', () => go({ name: 'discover' })),
+    rb('compass', 'Обзор: моды, модпаки, ресурспаки, шейдеры', r.name === 'discover' || r.name === 'project' || r.name === 'server', () => go({ name: 'discover' })),
     rb('camera', 'Скриншоты из всех сборок', r.name === 'screenshots', () => go({ name: 'screenshots' })),
     rb('shirt', 'Скины', r.name === 'skins', () => go({ name: 'skins' })),
     rb('sparkle', 'ИИ-помощник', r.name === 'assistant', () => go({ name: 'assistant' })),
@@ -1834,11 +1834,6 @@ function renderBedrockDiscover() {
       h('div', { class: 'search' }, icon('search'), input), h('button', { class: 'btn', onclick: searchNow }, 'Найти'),
       clsSel, sortSel, h('div', { class: 'row' }, h('span', { class: 'meta' }, 'Показать:'), limSel),
       h('button', { class: 'btn ghost', title: 'Файлы .mcpack, .mcaddon, .mcworld с компьютера', onclick: () => importBedrockFiles() }, icon('filePlus'), 'Добавить файлы')));
-  if (b.source === 'mcpedl') {
-    root.append(h('div', { class: 'row', style: 'margin:0 0 12px' },
-      h('span', { class: 'meta' }, 'mcpedl.com:'),
-      ...BEDROCK_MCPEDL.map(([label, url]) => h('button', { class: 'btn small ghost', onclick: () => openLink(url) }, icon('link'), label))));
-  }
   root.append(h('div', { id: 'bedrock-results' }));
 
   setTimeout(() => {
@@ -1852,7 +1847,6 @@ function renderBedrockDiscover() {
   return root;
 }
 
-const BEDROCK_MCPEDL = [['Моды', 'https://mcpedl.com/category/mods/'], ['Карты', 'https://mcpedl.com/category/maps/'], ['Текстуры', 'https://mcpedl.com/category/texture-packs/'], ['Шейдеры', 'https://mcpedl.com/category/texture-packs/shaders/'], ['Скины', 'https://mcpedl.com/category/skins/']];
 
 async function runBedrockSearch() {
   const b = state.bdisc;
@@ -1890,7 +1884,7 @@ function drawBedrockResults() {
     box.append(h('div', { class: 'item', onmouseenter: () => { if (m.source === 'curseforge') prefetchDetails(m); } },
       h('button', { class: 'item-open', title: tr('Открыть страницу'), onclick: () => openProject(m, 'bedrock') }, itemIcon(m)),
       h('div', { class: 'body clickable', onclick: () => openProject(m, 'bedrock') },
-        h('div', { class: 'title' }, m.title, ' ', h('span', { class: 'meta' }, m.author ? `от ${m.author} · ` : '', fmtNum(m.downloads) + tr(' загрузок'))),
+        h('div', { class: 'title' }, m.title, ' ', h('span', { class: 'meta' }, m.author ? `от ${m.author}` : '', m.author && m.downloads ? ' · ' : '', m.downloads ? fmtNum(m.downloads) + tr(' загрузок') : '')),
         h('div', { class: 'desc' }, m.description),
         m.restricted ? h('div', { class: 'meta' }, m.source === 'mcpedl' ? 'Файл открывается через страницу mcpedl.com в браузере.' : 'Автор ограничил загрузку сторонними программами — установка по ссылке на сайте.') : null),
       h('button', { class: 'btn small', onclick: () => openLink(m.url) }, 'Сайт'),
@@ -1982,6 +1976,9 @@ async function loadServers() {
   drawServers();
 }
 
+/** «онлайн / максимум»; некоторые серверы отдают максимум 0 — тогда только онлайн. */
+const fmtPlayers = (pl) => { const on = Number((pl && pl.online) || 0), max = Number((pl && pl.max) || 0); return max > 0 && max >= on ? `${fmtNum(on)} / ${fmtNum(max)}` : fmtNum(on); };
+
 function renderServers() {
   const d = state.discover;
   const sv = state.servers;
@@ -2037,7 +2034,7 @@ function serverRow(s, inst) {
   const ico = data && data.favicon ? h('img', { src: data.favicon, alt: '' }) : h('div', { class: 'ph srv-ph' }, icon('server'));
   let status;
   if (data && !p.error) {
-    status = h('span', { class: 'srv-status on' }, h('i'), raw(`${fmtNum(data.players.online)} / ${fmtNum(data.players.max)}`), ' игроков', raw(` · ${data.latency} ms${data.version ? ' · ' + data.version : ''}`));
+    status = h('span', { class: 'srv-status on' }, h('i'), raw(fmtPlayers(data.players)), ' игроков', raw(` · ${data.latency} ms${data.version ? ' · ' + data.version : ''}`));
   } else if (p.loading || p.queued) {
     status = h('span', { class: 'srv-status' }, 'Проверяю…');
   } else if (p.error) {
@@ -2121,8 +2118,12 @@ const CAT_RU = {
   'map-information': 'Карты и информация', 'mc-miscellaneous': 'Разное', 'world-gen': 'Генерация мира', 'cosmetic': 'Косметика',
   'server-utility': 'Серверные утилиты', 'player-transport': 'Транспорт', 'addons': 'Дополнения', 'food-cooking': 'Еда и готовка', redstone: 'Редстоун', education: 'Обучение',
   'api-and-library': 'Библиотеки', 'twitch-integration': 'Twitch', 'miscellaneous': 'Разное',
+  atmosphere: 'Атмосфера', bloom: 'Свечение', shadows: 'Тени', lightweight: 'Лёгкий', multiplayer: 'Мультиплеер', challenging: 'Хардкор', quests: 'Квесты', 'kitchen-sink': 'Всё в одном', potato: 'Для слабых ПК', screenshot: 'Для скриншотов', 'core-shaders': 'Core-шейдеры',
 };
-const catLabel = (c) => CAT_RU[c.name] || c.title || String(c.name).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase());
+/** Названия категорий: по-русски — из словаря, на других языках — английское название источника. */
+const catHuman = (slug) => String(slug).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase());
+const catName = (slug) => (/^ru/i.test(loc()) && CAT_RU[slug] ? CAT_RU[slug] : catHuman(slug));
+const catLabel = (c) => (/^ru/i.test(loc()) && CAT_RU[c.name] ? CAT_RU[c.name] : c.title || catHuman(c.name));
 
 /** Список категорий источника для выбранного раздела; грузится один раз и кэшируется. */
 function fillCategories(sel) {
@@ -2464,7 +2465,9 @@ function pmdToHtml(md) {
 }
 const MD_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'a', 'img', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'br', 'hr', 'code', 'pre', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'div', 'center', 'details', 'summary', 'sup', 'sub', 'small', 'figure', 'figcaption', 'kbd', 'mark']);
 const MD_DROP = new Set(['script', 'style', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'link', 'meta', 'svg', 'math', 'noscript', 'template', 'video', 'audio', 'source', 'frame', 'frameset']);
-const safeUrl = (u) => { const s = String(u || '').trim(); return /^https?:\/\//i.test(s) ? s : null; };
+const safeUrl = (u) => { let s = String(u || '').trim(); if (s.startsWith('//')) s = 'https:' + s; return /^https?:\/\//i.test(s) ? s : null; };
+// картинки по http блокирует CSP — у почти всех хостингов есть https-версия
+const safeImg = (u) => { const s = safeUrl(u); return s ? s.replace(/^http:\/\//i, 'https://') : null; };
 function cleanNode(node, out, depth) {
   if (depth > 40) return;
   for (const n of Array.from(node.childNodes)) {
@@ -2486,7 +2489,7 @@ function cleanNode(node, out, depth) {
       const href = safeUrl(n.getAttribute('href'));
       if (href) { el.setAttribute('href', href); el.title = href; el.addEventListener('click', (e) => { e.preventDefault(); followLink(href); }); }
     } else if (tag === 'img') {
-      const src = safeUrl(n.getAttribute('src'));
+      const src = safeImg(n.getAttribute('src'));
       if (!src) continue;
       el.setAttribute('src', src);
       el.setAttribute('alt', n.getAttribute('alt') || '');
@@ -2505,7 +2508,9 @@ function richText(body) {
   if (!body || !body.text) return box.append(h('p', { class: 'meta' }, 'Автор не добавил описание.')), box;
   if (typeof DOMParser !== 'function') return box.append(h('p', {}, raw(body.text.slice(0, 4000)))), box;
   const html = body.kind === 'markdown' ? pmdToHtml(body.text) : body.text;
-  const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+  const safeHtml = String(html)
+    .replace(/\sstyle\s*=\s*("[^"]*"|'[^']*')/gi, (m0) => (/text-align:\s*center/i.test(m0) ? ' align="center"' : ''));
+  const doc = new DOMParser().parseFromString('<body>' + safeHtml + '</body>', 'text/html');
   cleanNode(doc.body, box, 0);
   return box;
 }
@@ -2582,8 +2587,8 @@ function renderProject(r) {
         pv.summary || pv.description ? h('p', { class: 'sub' }, raw(pv.summary || pv.description)) : null,
         h('div', { class: 'pstats' },
           pv.downloads != null ? h('span', {}, icon('download'), raw(fmtNum(pv.downloads)), tr(' загрузок')) : null,
-          p && p.followers ? h('span', {}, icon('users'), raw(fmtNum(p.followers)), tr(r.source === 'curseforge' ? ' лайков' : ' подписчиков')) : null,
-          ...((p && p.categories) || []).slice(0, 5).map((c) => h('span', { class: 'chip' }, CAT_RU[c] || raw(c))))),
+          p && p.followers && r.source === 'modrinth' ? h('span', {}, icon('users'), raw(fmtNum(p.followers)), tr(' подписчиков')) : null,
+          ...((p && p.categories) || []).slice(0, 5).map((c) => h('span', { class: 'chip' }, raw(catName(c)))))),
       h('div', { class: 'pactions' },
         !isPack && !isBedrock && inst ? h('div', { class: 'meta' }, tr('В сборку:') + ' ' + inst.name) : isBedrock ? h('div', { class: 'meta' }, 'Minecraft: Bedrock Edition') : null,
         installBtn,
@@ -2598,7 +2603,8 @@ function renderProject(r) {
       h('button', { class: 'pshot', onclick: () => openGalleryImage(p.gallery, g) }, h('img', { src: g.thumb, alt: g.title || '', referrerpolicy: 'no-referrer' }), g.title ? h('span', {}, raw(g.title)) : null))));
   } else if (r.tab === 'versions') {
     const box = h('div', { class: 'list' }, h('div', { class: 'empty' }, 'Загрузка…'));
-    main.append(isPack || !inst ? null : h('p', { class: 'sub' }, tr('Версии для сборки') + ` «${inst.name}» (${LOADER_NAMES[inst.loader]} ${inst.mcVersion})`), box);
+    if (!(isPack || !inst)) main.append(h('p', { class: 'sub' }, tr('Версии для сборки') + ` «${inst.name}» (${LOADER_NAMES[inst.loader]} ${inst.mcVersion})`));
+    main.append(box);
     const req = isPack ? window.api.call('modpacks:versions', { source: m.source, id: m.id })
       : inst ? window.api.call('mods:versions', inst.id, { source: m.source, id: m.id, type: cat }) : Promise.reject(new Error(tr('Сначала создайте сборку')));
     req.then((list) => {
@@ -2660,7 +2666,7 @@ function renderServerPage(r) {
         h('h1', {}, raw(s.name)),
         h('p', { class: 'sub' }, raw(s.address), ' ', lic),
         h('div', { class: 'pstats' },
-          data && !p.error ? h('span', { class: 'srv-status on' }, h('i'), raw(`${fmtNum(data.players.online)} / ${fmtNum(data.players.max)}`), ' игроков') : p.error ? h('span', { class: 'srv-status off' }, h('i'), raw(p.error)) : h('span', {}, 'Проверяю…'),
+          data && !p.error ? h('span', { class: 'srv-status on' }, h('i'), raw(fmtPlayers(data.players)), ' игроков') : p.error ? h('span', { class: 'srv-status off' }, h('i'), raw(p.error)) : h('span', {}, 'Проверяю…'),
           data && data.latency != null ? h('span', {}, raw(data.latency + ' ms')) : null,
           ...(s.tags || []).map((t) => h('span', { class: 'chip' }, SRV_TAGS[t] || t)))),
       h('div', { class: 'pactions' },
@@ -4106,7 +4112,7 @@ const THEMES = [
 ];
 const currentTheme = () => {
   const t = state.settings && state.settings.theme;
-  return THEMES.some(([k]) => k === t) ? t : 'dark';
+  return THEMES.some(([k]) => k === t) ? t : 'green';
 };
 
 // цвета: разбор, смешивание, яркость

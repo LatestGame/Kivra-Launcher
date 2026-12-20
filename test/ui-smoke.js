@@ -626,9 +626,7 @@ const run = (code) => vm.runInContext(code, ctx);
     await tick();
     assert.ok(calls.some((c) => c[0] === 'bedrock:installContent' && c[1] && c[1].source === 'mcpedl'));
 
-    const modsBtns = all(main(), (e) => e.tagName === 'BUTTON' && text(e).trim() === 'Моды');
-    await click(modsBtns[modsBtns.length - 1]); // быстрая кнопка сайта mcpedl.com
-    assert.ok(calls.some((c) => c[0] === 'shell:openExternal' && String(c[1]).startsWith('https://mcpedl.com/')));
+    assert.ok(!text(main()).includes('mcpedl.com:'), 'строки ссылок на mcpedl.com больше нет');
 
     run("state.settings = { ...state.settings, hasCurseforgeKey: true };");
     await click(btn('CurseForge'));

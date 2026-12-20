@@ -1110,3 +1110,6 @@ window.I18N.dict("tr", {
 
 // --- страница Bedrock-аддона ---
 window.I18N.dict("tr", {"Страница на MCPEDL":"MCPEDL sayfası"});
+
+// --- категории: шейдеры и модпаки ---
+window.I18N.dict("tr", {"Атмосфера":"Atmosfer","Свечение":"Parlama","Тени":"Gölgeler","Лёгкий":"Hafif","Мультиплеер":"Çok oyunculu","Хардкор":"Zorlu","Квесты":"Görevler","Всё в одном":"Hepsi bir arada","Для слабых ПК":"Zayıf PC’ler için","Для скриншотов":"Ekran görüntüleri için","Core-шейдеры":"Core gölgelendiriciler"});

@@ -90,7 +90,7 @@ const DEFAULTS = {
   aiModel: '', // модель Gemini ('' — по умолчанию)
   javaPath: '',
   defaultMemoryMb: 4096,
-  theme: 'dark', // 'dark' | 'light'
+  theme: 'green', // 'dark' | 'light'
   language: '', // '' — по языку системы при первом запуске
   searchLimit: 20, // сколько результатов показывать в поиске
   javaTuning: true, // оптимизированные параметры Java (G1GC) — меньше подлагиваний
