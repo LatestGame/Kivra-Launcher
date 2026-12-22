@@ -41,6 +41,7 @@ function openMenu(btn, items) {
   if (!window.addEventListener || !window.removeEventListener) return;
   const off = (e) => {
     if (e.type === 'keydown' && e.key !== 'Escape') return;
+    if (e.type === 'blur' && e.target !== window) return; // уход фокуса с самой кнопки меню не закрывает
     if (e.type === 'pointerdown' && e.target && e.target.closest && e.target.closest('#chat-ctx-menu')) return;
     closeMenu();
     for (const t of ['pointerdown', 'keydown', 'blur']) window.removeEventListener(t, off, true);

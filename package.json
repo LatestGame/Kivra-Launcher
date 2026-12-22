@@ -1,7 +1,7 @@
 {
   "name": "kivra-launcher",
   "productName": "Kivra Launcher",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Лёгкий лаунчер Minecraft без рекламы и телеметрии: моды из Modrinth и CurseForge, P2P-друзья, звонки, видео и ИИ",
   "main": "src/main/main.js",
   "private": true,
