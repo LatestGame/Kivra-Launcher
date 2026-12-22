@@ -8,9 +8,11 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { pathToFileURL } = require('url');
 const { EventEmitter } = require('events');
 const P = require('./paths');
 const store = require('./store');
+const stats = require('./stats');
 const mods = require('./mods');
 const { pMap } = require('./http');
 const { createTransport } = require('./friends-net');
@@ -19,7 +21,7 @@ const { NatPuncher, verifyHostHandshake } = require('./p2p-holepunch');
 const { GameIpcServer } = require('./game-ipc');
 
 const bus = new EventEmitter();
-const transport = createTransport();
+let transport = createTransport();
 const sessions = new Map(); // instId -> { startedAt, server, name }
 const lanPorts = Object.create(null); // instId -> port
 const peerPresence = new Map(); // lowerNick -> { name, type, uuid, activity, playtimeMs, seenAt }
@@ -50,6 +52,30 @@ function dataFile() {
 
 let friendsCache = null; // { file, mtimeMs, data }
 
+/** Убирает из сообщения копию картинки, если сам файл на месте. */
+function slimAttachment(m) {
+  const a = m.attachment;
+  if (!a || !a.dataUrl || !a.filePath) return false;
+  try { if (!fs.existsSync(a.filePath)) return false; } catch { return false; }
+  a.dataUrl = '';
+  return true;
+}
+
+/** Сообщение для окна: картинка — ссылкой на файл, доставка — одним словом. */
+function viewMessage(m) {
+  if (!m) return m;
+  const out = { ...m };
+  if (m.attachment && m.attachment.filePath) {
+    try { out.attachment = { ...m.attachment, url: pathToFileURL(m.attachment.filePath).href }; } catch {}
+  }
+  if (m.me && Array.isArray(m.need) && m.need.length) {
+    out.status = m.need.every((n) => (m.got || []).includes(n)) ? 'ok' : 'wait';
+  }
+  delete out.need;
+  delete out.got;
+  return out;
+}
+
 function loadData() {
   const file = dataFile();
   let st = null;
@@ -66,6 +92,9 @@ function loadData() {
   if (!Array.isArray(d.requestsOut)) d.requestsOut = [];
   if (!Array.isArray(d.messages)) d.messages = [];
   if (!Array.isArray(d.outbox)) d.outbox = [];
+  // Картинки лежат файлами в chat-files; раньше они ещё и дублировались внутри friends.json,
+  // и файл на десятки мегабайт переписывался при каждом сигнале «друг в сети» — отсюда зависания.
+  for (const m of d.messages) if (m && slimAttachment(m)) dirty = true;
   if ('friendCode' in d) { delete d.friendCode; dirty = true; }
   // Миграция старых записей с «Друг XXXXXX» без настоящего ника
   const before = d.friends.length;
@@ -179,6 +208,7 @@ function flushPlaytime(now = Date.now()) {
   for (const [instId, s] of sessions.entries()) {
     const delta = Math.max(0, now - s.startedAt);
     if (delta > 0) {
+      try { stats.add(instId, s.startedAt, now); } catch {}
       s.startedAt = now;
       totalAdded += delta;
       perInst[instId] = (perInst[instId] || 0) + delta;
@@ -275,7 +305,7 @@ function getState() {
     requestsIn: d.requestsIn,
     requestsOut: d.requestsOut,
     nearby,
-    messages: d.messages,
+    messages: d.messages.map(viewMessage),
     p2p: p2pSummary(),
     lanPorts: { ...lanPorts },
     ipcConnected: gameIpc.connectedInstIds(),
@@ -312,6 +342,7 @@ function upsertFriend(d, entry) {
     addedAt: idx >= 0 ? d.friends[idx].addedAt : Date.now(),
     playtimeMs: entry.playtimeMs ?? (idx >= 0 ? d.friends[idx].playtimeMs : 0),
   };
+  if (Array.isArray(d.removed)) d.removed = d.removed.filter((n) => n !== k);
   if (idx >= 0) d.friends[idx] = merged;
   else d.friends.unshift(merged);
   return merged;
@@ -329,6 +360,41 @@ async function sendPresenceToFriends() {
     if (r && r.name) transport.sendTo(r.name, 'friend_req', {}).catch(() => {});
   }
   if (d.outbox && d.outbox.length) flushOutbox().catch(() => {});
+  noticeOffline();
+}
+
+/** Друг пропал без прощания — через 45 секунд показываем его не в сети. */
+let onlineSig = '';
+function noticeOffline() {
+  const now = Date.now();
+  const sig = [...peerPresence.entries()].filter(([, p]) => now - p.seenAt < ONLINE_MS).map(([k]) => k).sort().join('|');
+  if (sig === onlineSig) return;
+  onlineSig = sig;
+  emitEvent('state', getState());
+}
+
+const ONLINE_MS = 45000;
+function isOnline(nick) {
+  const p = peerPresence.get(normNick(nick));
+  return !!(p && Date.now() - p.seenAt < ONLINE_MS);
+}
+
+/** Запоминает, что друг в сети. true — изменилось то, что видно на экране. */
+function touchPeer(name, info) {
+  const k = normNick(name);
+  const was = peerPresence.get(k);
+  const wasOnline = isOnline(k);
+  const next = {
+    name,
+    type: info.accType || 'offline',
+    uuid: info.uuid || '',
+    activity: info.activity || 'В лаунчере',
+    playtimeMs: Number(info.playtimeMs || 0),
+    ack: !!info.ack || !!(was && was.ack),
+    seenAt: Date.now(),
+  };
+  peerPresence.set(k, next);
+  return { came: !wasOnline, changed: !wasOnline || was.activity !== next.activity || was.type !== next.type || was.uuid !== next.uuid };
 }
 
 async function addFriend(raw) {
@@ -420,17 +486,22 @@ function declineFriend(nameOrId) {
 function removeFriend(idOrName) {
   const key = normNick(String(idOrName || '').replace(/^n-/, ''));
   const d = loadData();
-  d.friends = d.friends.filter((f) => f.id !== idOrName && normNick(f.name) !== key);
+  const gone = d.friends.filter((f) => f.id === idOrName || normNick(f.name) === key).map((f) => normNick(f.name));
+  d.friends = d.friends.filter((f) => !gone.includes(normNick(f.name)));
+  d.outbox = d.outbox.filter((x) => !gone.includes(normNick(x && x.to)));
+  // удалённый сам собой не возвращается, пока кто-то из вас не отправит заявку
+  d.removed = [...new Set([...(d.removed || []), ...gone])].slice(-200);
   saveData(d);
   emitEvent('state', getState());
   return true;
 }
 
 function pushMessage(d, msg) {
+  slimAttachment(msg);
   d.messages.push(msg);
   if (d.messages.length > 250) d.messages = d.messages.slice(-250);
   saveData(d);
-  emitEvent('chat', msg);
+  emitEvent('chat', viewMessage(msg));
   emitEvent('state', getState());
 }
 
@@ -447,34 +518,79 @@ function queueOutbox(target, kind, payload) {
   saveData(d);
 }
 
-let flushingOutbox = false;
-async function flushOutbox(onlyNick = null) {
-  if (!networkStarted || flushingOutbox) return;
+// ---------- доставка с подтверждением ----------
+// Раньше сообщение считалось доставленным, как только ушло в сеть. Если друг в эту секунду был не в сети
+// или соединение моргнуло — оно пропадало навсегда. Теперь оно лежит в очереди, пока лаунчер друга не ответит «получил».
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+function sendReliable(target, kind, payload, msgId, ttl = WEEK_MS) {
   const d = loadData();
-  if (!d.outbox || !d.outbox.length) return;
-  flushingOutbox = true;
-  try {
-    const keep = [];
-    const filterKey = onlyNick ? normNick(onlyNick) : null;
-    for (const item of d.outbox) {
-      if (!item || !item.to || !item.kind) continue;
-      const age = Date.now() - (item.ts || 0);
-      if (item.kind === 'call_invite' && age > 45000) continue;
-      if (age > 7 * 24 * 3600 * 1000) continue;
-      if (filterKey && normNick(item.to) !== filterKey) { keep.push(item); continue; }
-      const fObj = d.friends.find((x) => normNick(x.name) === normNick(item.to));
-      const ok = await transport.sendTo(item.to, item.kind, item.payload, fObj && fObj.host).catch(() => false);
-      if (!ok) keep.push(item);
+  const item = { id: crypto.randomBytes(6).toString('hex'), to: target, kind, payload, msgId, ts: Date.now(), ttl };
+  d.outbox.push(item);
+  if (d.outbox.length > 300) d.outbox = d.outbox.slice(-300);
+  saveData(d);
+  deliver(item).catch(() => {});
+}
+
+function dropOutbox(match, gotMsg) {
+  const d = loadData();
+  const gone = d.outbox.filter((x) => x && match(x));
+  if (!gone.length) return false;
+  d.outbox = d.outbox.filter((x) => x && !gone.includes(x));
+  if (gotMsg) {
+    for (const x of gone) {
+      const m = x.msgId && d.messages.find((y) => y && y.id === x.msgId);
+      if (m && !(m.got || []).includes(x.to)) m.got = [...(m.got || []), x.to];
     }
-    const fresh = loadData();
-    fresh.outbox = keep;
-    saveData(fresh);
+  }
+  saveData(d);
+  emitEvent('state', getState());
+  return true;
+}
+
+const lastTry = new Map(); // id очереди -> когда отправляли
+const busyItems = new Set();
+async function deliver(item) {
+  if (!networkStarted || busyItems.has(item.id)) return;
+  busyItems.add(item.id);
+  try {
+    const d = loadData();
+    const f = d.friends.find((x) => normNick(x.name) === normNick(item.to));
+    const peer = peerPresence.get(normNick(item.to));
+    const seen = isOnline(item.to);
+    const ok = item.kind === 'file'
+      ? await sendFileChunks(item, null, f && f.host)
+      : await transport.sendTo(item.to, item.kind, item.payload, f && f.host).catch(() => false);
+    lastTry.set(item.id, Date.now());
+    if (!ok) return;
+    // Заявки и ответы на них подтверждать нечем, а старые версии лаунчера не умеют — достаточно, что друг в сети
+    if (!item.msgId) dropOutbox((x) => x.id === item.id, false);
+    else if (seen && peer && !peer.ack) dropOutbox((x) => x.id === item.id, true);
   } finally {
-    flushingOutbox = false;
+    busyItems.delete(item.id);
   }
 }
 
-const FILE_CHUNK_BYTES = 48 * 1024;
+async function flushOutbox(onlyNick = null) {
+  if (!networkStarted) return;
+  const now = Date.now();
+  const key = onlyNick ? normNick(onlyNick) : null;
+  const items = [...loadData().outbox];
+  const expired = (x) => !x || !x.to || !x.kind || now - (x.ts || 0) > (x.kind === 'call_invite' ? 45000 : x.ttl || WEEK_MS);
+  if (items.some(expired)) dropOutbox(expired, false);
+  for (const item of items) {
+    if (expired(item) || (key && normNick(item.to) !== key)) continue;
+    const wait = item.kind === 'file' ? 60000 : isOnline(item.to) ? 6000 : 60000;
+    if (now - (lastTry.get(item.id) || 0) < wait) continue;
+    await deliver(item).catch(() => {});
+  }
+}
+
+function confirm(from, id) {
+  if (id) transport.sendTo(from, 'chat_ack', { ids: [id] }).catch(() => {});
+}
+
+const FILE_CHUNK_BYTES = 24 * 1024; // крупнее бесплатные серверы теряют
 const INLINE_IMG_LIMIT = 8 * 1024 * 1024;
 const incomingTransfers = new Map(); // transferId -> { chunks, received, total, meta, from, friendId, ts }
 
@@ -577,61 +693,57 @@ function cleanReply(raw) {
   };
 }
 
-async function sendChunkedAttachment(targets, d, msg, cleanAtt) {
-  const src = resolveAttachmentBuffer(cleanAtt);
-  const buf = src.buffer || fs.readFileSync(src.filePath);
+/** Отправляет файл кусками. missing — номера кусков, которые не дошли (их попросил друг). */
+async function sendFileChunks(item, missing, directHost) {
+  const m = loadData().messages.find((x) => x && x.id === item.msgId);
+  const att = m && m.attachment;
+  if (!att) { dropOutbox((x) => x.id === item.id, false); return false; }
+  let buf;
+  try {
+    const src = resolveAttachmentBuffer(att);
+    buf = src.buffer || fs.readFileSync(src.filePath);
+  } catch { dropOutbox((x) => x.id === item.id, false); return false; }
   const total = Math.max(1, Math.ceil(buf.length / FILE_CHUNK_BYTES));
-  const transferId = msg.id;
-
-  // Небольшие файлы (до 48 КБ) отправляем сразу одним пакетом
-  if (total === 1) {
-    const payload = {
-      id: msg.id,
-      text: msg.text,
-      toAll: msg.friendId === 'all',
-      replyTo: msg.replyTo || undefined,
-      attachment: {
-        id: cleanAtt.id,
-        name: cleanAtt.name,
-        mime: cleanAtt.mime,
-        size: buf.length,
-        dataUrl: `data:${cleanAtt.mime};base64,${buf.toString('base64')}`,
-      },
-    };
-    for (const target of targets) {
-      const fObj = d.friends.find((x) => normNick(x.name) === normNick(target));
-      transport.sendTo(target, 'chat', payload, fObj && fObj.host)
-        .then((ok) => { if (!ok) queueOutbox(target, 'chat', payload); })
-        .catch(() => queueOutbox(target, 'chat', payload));
-    }
-    return;
+  const list = missing || Array.from({ length: total }, (_, i) => i);
+  item.round = (item.round || 0) + 1;
+  let ok = false;
+  for (const i of list) {
+    if (!Number.isInteger(i) || i < 0 || i >= total) continue;
+    if (!networkStarted) return false;
+    const sent = await transport.sendTo(item.to, 'file_chunk', {
+      transferId: item.msgId,
+      msgId: item.msgId,
+      ...item.payload,
+      name: att.name,
+      mime: att.mime,
+      size: buf.length,
+      index: i,
+      total,
+      data: buf.subarray(i * FILE_CHUNK_BYTES, (i + 1) * FILE_CHUNK_BYTES).toString('base64'),
+    }, directHost, { single: i + item.round }).catch(() => false);
+    ok = ok || sent;
+    await new Promise((r) => setTimeout(r, 70)); // бесплатные серверы обрывают связь при потоке без пауз
   }
-
-  for (const target of targets) {
-    const fObj = d.friends.find((x) => normNick(x.name) === normNick(target));
-    const directHost = fObj && fObj.host;
-    for (let i = 0; i < total; i++) {
-      const slice = buf.subarray(i * FILE_CHUNK_BYTES, (i + 1) * FILE_CHUNK_BYTES);
-      const chunkPayload = {
-        transferId,
-        msgId: msg.id,
-        toAll: msg.friendId === 'all',
-        text: i === 0 ? msg.text : '',
-        replyTo: i === 0 ? (msg.replyTo || undefined) : undefined,
-        name: cleanAtt.name,
-        mime: cleanAtt.mime,
-        size: buf.length,
-        index: i,
-        total,
-        data: slice.toString('base64'),
-      };
-      await transport.sendTo(target, 'file_chunk', chunkPayload, directHost).catch(() => false);
-      if (i % 4 === 3) await new Promise((r) => setTimeout(r, 15));
-    }
-  }
+  return ok;
 }
 
-function sendChat({ friendId = 'all', text = '', sharePack = null, worldInvite = null, attachment = null, replyTo = null } = {}) {
+/** Файл пришёл не весь — просим прислать недостающие куски. */
+function askMissing(key, from) {
+  const tr = incomingTransfers.get(key);
+  if (!tr) return;
+  clearTimeout(tr.timer);
+  tr.timer = setTimeout(() => {
+    if (incomingTransfers.get(key) !== tr) return;
+    if (++tr.asks > 20) { incomingTransfers.delete(key); return; }
+    const missing = [];
+    for (let i = 0; i < tr.total && missing.length < 200; i++) if (!tr.chunks[i]) missing.push(i);
+    transport.sendTo(from, 'file_need', { transferId: tr.msgId, missing }).catch(() => {});
+    askMissing(key, from);
+  }, 1500);
+  if (tr.timer.unref) tr.timer.unref();
+}
+
+function sendChat({ friendId = 'all', text = '', sharePack = null, worldInvite = null, attachment = null, replyTo = null, wire = null } = {}) {
   const cleanText = String(text || '').trim().slice(0, 1000);
   const cleanAtt = attachment ? cleanAttachment(attachment) : null;
   const cleanRep = replyTo ? cleanReply(replyTo) : null;
@@ -655,22 +767,22 @@ function sendChat({ friendId = 'all', text = '', sharePack = null, worldInvite =
     pinned: false,
     time: Date.now(),
   };
+  const recipients = resolveRecipients(d, friendId);
+  if (networkStarted) { msg.need = recipients; msg.got = []; }
+  let wireOut = wire;
+  if (!wireOut && cleanAtt && cleanAtt.size > FILE_CHUNK_BYTES) {
+    wireOut = { kind: 'file', payload: { toAll: msg.friendId === 'all', text: cleanText, replyTo: cleanRep || undefined } };
+  } else if (!wireOut) {
+    const payload = { text: cleanText, toAll: msg.friendId === 'all' };
+    if (cleanRep) payload.replyTo = cleanRep;
+    if (cleanAtt) payload.attachment = { id: cleanAtt.id, name: cleanAtt.name, mime: cleanAtt.mime, size: cleanAtt.size, dataUrl: readAttachmentDataUrl(cleanAtt) };
+    wireOut = { kind: 'chat', payload };
+  }
   pushMessage(d, msg);
-  if (networkStarted && !sharePack && !worldInvite) {
+  if (networkStarted) {
     syncTransportProfile(d);
-    const recipients = resolveRecipients(d, friendId);
-    if (cleanAtt) {
-      sendChunkedAttachment(recipients, d, msg, cleanAtt).catch(() => {});
-    } else {
-      const payload = { id: msg.id, text: cleanText, toAll: friendId === 'all' };
-      if (cleanRep) payload.replyTo = cleanRep;
-      for (const target of recipients) {
-        const fObj = d.friends.find((x) => normNick(x.name) === normNick(target));
-        transport.sendTo(target, 'chat', payload, fObj && fObj.host)
-          .then((ok) => { if (!ok) queueOutbox(target, 'chat', payload); })
-          .catch(() => queueOutbox(target, 'chat', payload));
-      }
-    }
+    const { kind, payload, ttl } = wireOut;
+    for (const target of recipients) sendReliable(target, kind, kind === 'file' ? payload : { ...payload, id: msg.id, ts: msg.time }, msg.id, ttl);
   }
   return msg;
 }
@@ -699,6 +811,7 @@ function deleteMessage(msgId) {
   const d = loadData();
   const before = d.messages.length;
   d.messages = d.messages.filter((m) => m && m.id !== id);
+  d.outbox = d.outbox.filter((x) => x && x.msgId !== id); // недоставленное больше не отправляем
   if (d.messages.length !== before) {
     saveData(d);
     emitEvent('state', getState());
@@ -711,6 +824,7 @@ function onLaunchStart(instId, { server = null } = {}) {
   let name = '';
   try { name = store.getInstance(instId).name || ''; } catch {}
   sessions.set(instId, { startedAt: Date.now(), server: server || null, name });
+  try { stats.launched(instId); } catch {}
   delete lanPorts[instId];
   syncTransportProfile();
   sendPresenceToFriends();
@@ -915,20 +1029,14 @@ async function shareInstanceToFriend({ friendId = 'all', instId } = {}, deps = m
   if (!recipients.length) throw new Error('Сначала добавьте друга во вкладке «Друзья»');
   const pack = await buildShareManifest(instId, deps);
   const packGz = zlib.gzipSync(Buffer.from(JSON.stringify(pack), 'utf8')).toString('base64');
-  const delivered = [];
-  const queued = [];
-  if (networkStarted) {
-    for (const target of recipients) {
-      const ok = await transport.sendTo(target, 'pack_share', { packGz }).catch(() => false);
-      if (ok) delivered.push(target);
-      else {
-        queueOutbox(target, 'pack_share', { packGz });
-        queued.push(target);
-      }
-    }
-  }
-  sendChat({ friendId, text: `Поделился сборкой «${pack.name}» (${pack.mcVersion}, файлов: ${pack.items.length})`, sharePack: pack });
-  return { pack, sentTo: recipients, delivered, queued };
+  const delivered = networkStarted ? recipients.filter(isOnline) : [];
+  sendChat({
+    friendId,
+    text: `Поделился сборкой «${pack.name}» (${pack.mcVersion}, файлов: ${pack.items.length})`,
+    sharePack: pack,
+    wire: { kind: 'pack_share', payload: { packGz } },
+  });
+  return { pack, sentTo: recipients, delivered, queued: recipients.filter((x) => !delivered.includes(x)) };
 }
 
 // ---------- P2P-туннель (TCP + WebRTC bridge, по приглашению без кодов) ----------
@@ -1257,12 +1365,12 @@ async function inviteToWorld({ friendId = 'all', instId = null, lanPort = null }
     listenPort: host.listenPort,
     token: activeHost.token,
   };
-  if (networkStarted) {
-    for (const target of recipients) {
-      transport.sendTo(target, 'world_invite', { invite }).catch(() => {});
-    }
-  }
-  sendChat({ friendId, text: `Приглашает в мир «${host.instanceName}»`, worldInvite: invite });
+  sendChat({
+    friendId,
+    text: `Приглашает в мир «${host.instanceName}»`,
+    worldInvite: invite,
+    wire: { kind: 'world_invite', payload: { invite }, ttl: 30 * 60000 }, // через полчаса мир уже закрыт
+  });
   return { host, sentTo: recipients };
 }
 
@@ -1384,14 +1492,11 @@ function handleIncomingMessage(env) {
   const from = String(env.from || '').trim();
   if (!from) return;
   const k = normNick(from);
-  peerPresence.set(k, {
-    name: from,
-    type: env.accType || 'offline',
-    uuid: env.uuid || '',
-    activity: env.activity || 'В лаунчере',
-    playtimeMs: Number(env.playtimeMs || 0),
-    seenAt: Date.now(),
-  });
+  if (env.kind === 'bye') {
+    if (peerPresence.delete(k)) emitEvent('state', getState());
+    return;
+  }
+  const seen = touchPeer(from, env);
 
   const d = loadData();
   if (env.kind === 'friend_req') {
@@ -1438,7 +1543,7 @@ function handleIncomingMessage(env) {
     env.kind.startsWith('rtc_') ||
     env.kind.startsWith('p2p_')
   );
-  if (!friend && directInteraction) {
+  if (!friend && directInteraction && !(d.removed || []).includes(k)) {
     // В лаунчере звонить, писать в чат и отправлять сборки могут только добавленные друзья:
     // если у получателя собеседник ещё не числится в списке (потерянный friend_acc / переустановка),
     // автоматически добавляем его и подтверждаем дружбу, чтобы звонок или сообщение не пропали.
@@ -1451,17 +1556,46 @@ function handleIncomingMessage(env) {
   }
   if (env.kind === 'presence') {
     if (friend) {
-      friend.type = env.accType || friend.type;
-      friend.uuid = env.uuid || friend.uuid;
-      friend.playtimeMs = Number(env.playtimeMs || friend.playtimeMs || 0);
-      saveData(d);
+      const played = Number(env.playtimeMs || friend.playtimeMs || 0);
+      const type = env.accType || friend.type;
+      const uuid = env.uuid || friend.uuid;
+      // на диск — только когда есть что записать, а не каждые 20 секунд от каждого друга
+      if (type !== friend.type || uuid !== friend.uuid || Math.abs(played - (friend.playtimeMs || 0)) > 300000) {
+        Object.assign(friend, { type, uuid, playtimeMs: played });
+        saveData(d);
+      }
+      if (seen.came) transport.sendTo(from, 'presence', {}).catch(() => {}); // пусть и он сразу увидит, что мы здесь
       flushOutbox(from).catch(() => {});
     }
-    emitEvent('state', getState());
+    if (seen.changed) emitEvent('state', getState());
     return;
   }
 
   if (!friend) return; // Принимаем чаты/сборки/приглашения/звонки только от друзей
+
+  if (env.kind === 'chat_ack' && env.payload && Array.isArray(env.payload.ids)) {
+    dropOutbox((x) => env.payload.ids.includes(x.msgId) && normNick(x.to) === k, true);
+    return;
+  }
+  if (env.kind === 'file_need' && env.payload && Array.isArray(env.payload.missing)) {
+    const item = d.outbox.find((x) => x && x.kind === 'file' && x.msgId === env.payload.transferId && normNick(x.to) === k);
+    if (item && !busyItems.has(item.id)) {
+      busyItems.add(item.id);
+      sendFileChunks(item, env.payload.missing.slice(0, 200), friend.host)
+        .catch(() => {})
+        .finally(() => { busyItems.delete(item.id); lastTry.set(item.id, Date.now()); });
+    }
+    return;
+  }
+  // Повтор уже полученного (наш ответ «получил» потерялся) — отвечаем ещё раз и не показываем дважды
+  const payloadId = env.payload && String((env.kind === 'file_chunk' ? env.payload.transferId : env.payload.id) || '').slice(0, 40);
+  if (payloadId && ['chat', 'file_chunk', 'pack_share', 'world_invite'].includes(env.kind)) {
+    const have = d.messages.some((m) => m && m.id === payloadId && !m.me);
+    if (env.ack && (have || env.kind !== 'file_chunk')) confirm(from, payloadId);
+    if (have) return;
+  }
+  const sentAt = Number((env.payload && env.payload.ts) || env.ts);
+  const msgTime = sentAt > 0 && sentAt <= Date.now() ? sentAt : Date.now(); // у друга могут врать часы
 
   if (env.kind === 'chat' && env.payload && (typeof env.payload.text === 'string' || env.payload.attachment || env.payload.attGz)) {
     let attachment = null;
@@ -1470,7 +1604,8 @@ function handleIncomingMessage(env) {
       if (!rawAtt && typeof env.payload.attGz === 'string') {
         rawAtt = JSON.parse(zlib.gunzipSync(Buffer.from(env.payload.attGz, 'base64')).toString('utf8'));
       }
-      if (rawAtt) attachment = cleanAttachment(rawAtt);
+      // пути к файлам от друга не принимаем: это пути на нашем диске
+      if (rawAtt) attachment = cleanAttachment({ ...rawAtt, id: undefined, filePath: '', sourcePath: '' });
     } catch {}
     const txt = typeof env.payload.text === 'string' ? env.payload.text.slice(0, 1000) : '';
     if (!txt && !attachment) return;
@@ -1483,7 +1618,7 @@ function handleIncomingMessage(env) {
       attachment,
       replyTo: cleanReply(env.payload.replyTo),
       pinned: false,
-      time: env.ts || Date.now(),
+      time: msgTime,
     });
     return;
   }
@@ -1508,6 +1643,7 @@ function handleIncomingMessage(env) {
         mime: String(p.mime || 'application/octet-stream'),
         size: Number(p.size || 0),
         ts: Date.now(),
+        asks: 0,
       };
       incomingTransfers.set(key, tr);
       if (incomingTransfers.size > 32) {
@@ -1522,9 +1658,13 @@ function handleIncomingMessage(env) {
     if (!tr.chunks[index] && typeof p.data === 'string') {
       tr.chunks[index] = Buffer.from(p.data, 'base64');
       tr.received++;
+      tr.asks = 0;
     }
+    if (env.ack && tr.received < tr.total) askMissing(key, from);
     if (tr.received === tr.total) {
       incomingTransfers.delete(key);
+      clearTimeout(tr.timer);
+      if (env.ack) confirm(from, tr.msgId);
       const fullBuf = Buffer.concat(tr.chunks);
       const attId = tr.msgId.replace(/[^a-zA-Z0-9_-]/g, '') || crypto.randomBytes(6).toString('hex');
       const filePath = saveChatFileBuffer(attId, tr.name, fullBuf);
@@ -1539,7 +1679,7 @@ function handleIncomingMessage(env) {
         attachment: { id: attId, name: tr.name, mime: tr.mime, size: fullBuf.length, filePath, dataUrl },
         replyTo: tr.replyTo,
         pinned: false,
-        time: env.ts || Date.now(),
+        time: msgTime,
       });
     }
     return;
@@ -1562,13 +1702,13 @@ function handleIncomingMessage(env) {
     }
     if (!pack) return;
     pushMessage(d, {
-      id: env.id || crypto.randomBytes(6).toString('hex'),
+      id: payloadId || env.id || crypto.randomBytes(6).toString('hex'),
       friendId: friend.id,
       from,
       me: false,
       text: `Поделился сборкой «${String(pack.name || 'Сборка').slice(0, 64)}»`,
       sharePack: pack,
-      time: env.ts || Date.now(),
+      time: msgTime,
     });
     emitEvent('pack-share', { from, pack });
     return;
@@ -1577,13 +1717,13 @@ function handleIncomingMessage(env) {
   if (env.kind === 'world_invite' && env.payload && env.payload.invite) {
     const invite = env.payload.invite;
     pushMessage(d, {
-      id: env.id || crypto.randomBytes(6).toString('hex'),
+      id: payloadId || env.id || crypto.randomBytes(6).toString('hex'),
       friendId: friend.id,
       from,
       me: false,
       text: `Приглашает в мир «${String(invite.instanceName || 'Мир').slice(0, 64)}»`,
       worldInvite: invite,
-      time: env.ts || Date.now(),
+      time: msgTime,
     });
     emitEvent('world-invite', { from, invite });
     return;
@@ -1609,15 +1749,9 @@ function startNetwork() {
     transport.onMessage(handleIncomingMessage);
     transport.onPresence((info) => {
       if (!info || !info.from) return;
-      peerPresence.set(normNick(info.from), {
-        name: info.from,
-        type: info.accType || 'offline',
-        uuid: info.uuid || '',
-        activity: info.activity || 'В лаунчере',
-        playtimeMs: Number(info.playtimeMs || 0),
-        seenAt: Date.now(),
-      });
-      emitEvent('state', getState());
+      const seen = touchPeer(info.from, info);
+      if (seen.came) flushOutbox(info.from).catch(() => {});
+      if (seen.changed) emitEvent('state', getState());
     });
     transport.onStatus((st) => {
       sendPresenceToFriends();
@@ -1639,6 +1773,7 @@ function startNetwork() {
 }
 
 function shutdown() {
+  if (networkStarted) for (const f of loadData().friends) transport.sendTo(f.name, 'bye', {}).catch(() => {});
   networkStarted = false;
   clearInterval(flushTimer);
   clearInterval(presenceTimer);
@@ -1686,5 +1821,7 @@ module.exports = {
   vorxToken,
   NatPuncher,
   onEvent,
+  reconnect: () => transport.reconnect && transport.reconnect(),
+  _useTransport: (t) => { transport = t; netWired = false; networkStarted = false; },
   _handleIncomingMessage: handleIncomingMessage,
 };

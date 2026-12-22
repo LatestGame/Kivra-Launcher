@@ -1,7 +1,7 @@
 {
   "name": "kivra-launcher",
   "productName": "Kivra Launcher",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Лёгкий лаунчер Minecraft без рекламы и телеметрии: моды из Modrinth и CurseForge, P2P-друзья, звонки, видео и ИИ",
   "main": "src/main/main.js",
   "private": true,
@@ -113,6 +113,10 @@
         }
       ],
       "category": "public.app-category.games",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Kivra Launcher uses the microphone for voice calls with friends.",
+        "NSCameraUsageDescription": "Kivra Launcher uses the camera for video calls with friends."
+      },
       "artifactName": "KivraLauncher-macOS-${version}-${arch}.${ext}",
       "icon": "build/icon.png"
     }

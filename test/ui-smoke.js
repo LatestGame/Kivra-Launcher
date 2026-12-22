@@ -30,6 +30,8 @@ class El extends Node {
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   setAttribute(k, v) { this.attrs[k] = v; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+  before(...kids) { const p = this.parent; const i = p.children.indexOf(this); for (const k of kids) k.parent = p; p.children.splice(i, 0, ...kids); }
+  get firstChild() { return this.children[0] || null; }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); }
   showModal() { this.open = true; }
   close() { this.open = false; for (const f of this.listeners.close || []) f(); }
@@ -136,7 +138,11 @@ const settings = () => ({ language: lang, hasGeminiKey: geminiSaved, aiProvider:
         { instId: 'pack-1a2b', instName: 'Моя сборка', mcVersion: '1.20.1', file: 'a.png', mtime: 2000000000000, size: 1000 },
         { instId: 'van-0000', instName: 'Чистая', mcVersion: '1.21', file: 'b.png', mtime: 1000000000000, size: 5000 },
       ];
-      case 'screenshots:thumb': return 'data:image/jpeg;base64,AAAA';
+      case 'stats:summary': return { days: Array.from({ length: args[0] }, (_, i) => ({ day: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, ms: i % 2 ? 3600000 : 0 })), items: [{ id: 'pack-1a2b', name: 'Моя сборка', exists: true, ms: 1, allMs: 7200000, launches: 2 }], streak: 1, periodMs: 3600000, allMs: 7200000, activeDays: 3, best: { day: '2026-01-02', ms: 3600000 }, launches: 2 };
+      case 'worlds:list': return [{ name: 'Дом', exists: true, size: 5242880, played: 5, icon: null, copies: [{ at: '2026-01-02T03:04:05.000Z', reason: 'auto', size: 100, copied: 100 }] }];
+      case 'worlds:backup': case 'worlds:restore': case 'mods:rollback': return { title: 'Мод А' };
+      case 'crash:fix': return true;
+      case 'screenshots:wide': case 'screenshots:thumb': return 'data:image/jpeg;base64,AAAA';
       case 'skins:list': return [{ id: 'aaaaaaaaaaaa', name: 'Мой скин', variant: 'classic', addedAt: 1 }];
       case 'skins:image': return 'data:image/png;base64,AAAA';
       case 'skins:current': return { name: 'Steve', variant: 'classic', image: null };
@@ -245,7 +251,7 @@ const rejections = [];
 process.on('unhandledRejection', (e) => rejections.push(e));
 
 const ctx = vm.createContext({
-  document, window: { api, addEventListener() {} }, Node, console, setTimeout, clearTimeout, confirm: () => true, Date, Object, Promise, Set, Number, String, Array, Map, JSON, Math,
+  document, window: { api, addEventListener() {} }, Node, console, setTimeout, clearTimeout, setInterval, clearInterval, confirm: () => true, Date, Object, Promise, Set, Number, String, Array, Map, JSON, Math,
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'i18n.js'), 'utf8'), ctx, { filename: 'i18n.js' });
 global.__loadScript = (el) => {
@@ -254,7 +260,7 @@ global.__loadScript = (el) => {
   vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: el.src });
   if (el.onload) el.onload();
 };
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'app.js'), 'utf8'), ctx, { filename: 'app.js' });
+for (const f of ['extras.js', 'calls.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', f), 'utf8'), ctx, { filename: f });
 
 // ---------- помощники ----------
 const tick = (ms = 15) => new Promise((r) => setTimeout(r, ms));
@@ -326,6 +332,44 @@ const run = (code) => vm.runInContext(code, ctx);
     assert.strictEqual(run("state.accounts = { selected: 'a1', list: [{ id: 'a1', type: 'msa', name: 'Steve', uuid: 'u' }] }; serversLicensedOnly()"), true, 'для лицензии фильтр лицензионных серверов по умолчанию включён');
     noAccounts = false;
     run("state.accounts = { selected: 'a1', list: [{ id: 'a1', type: 'msa', name: 'Steve', uuid: 'u' }] }; go({ name: 'library' });");
+  });
+
+  await step('главная, статистика, миры и разбор вылета', async () => {
+    run("go({ name: 'library' })");
+    await tick();
+    assert.ok(text(main()).includes('За неделю') && text(main()).includes('Вся статистика'));
+    await click(btn('Вся статистика'));
+    assert.deepStrictEqual(lastCall('stats:summary').slice(1), [30]);
+    assert.ok(text(main()).includes('Любимая сборка') && text(main()).includes('По дням'));
+    await click(btn('3 месяца'));
+    assert.deepStrictEqual(lastCall('stats:summary').slice(1), [90]);
+    run("go({ name: 'instance', id: 'pack-1a2b', tab: 'worlds' })");
+    await tick();
+    assert.ok(text(main()).includes('Дом'));
+    const more = btn('Ещё');
+    await click(more, { currentTarget: more, stopPropagation() {} });
+    assert.ok(text(body.querySelector('#chat-ctx-menu')).includes('Дублировать'));
+    run('closeMenu()');
+    await click(btn('Сделать копию'));
+    assert.deepStrictEqual(lastCall('worlds:backup').slice(1), ['pack-1a2b', 'Дом']);
+    await click(btn('Показать копии'));
+    assert.ok(text(main()).includes('перед запуском'));
+    const back = click(btn('Вернуть'));
+    await tick();
+    assert.ok(text(dialogs()[0]).includes('Мир «Дом» станет таким'));
+    await click(btn('Вернуть', dialogs()[0]));
+    await back;
+    assert.strictEqual(lastCall('worlds:restore')[2], 'Дом');
+    const fix = { type: 'install', id: 'sodium', title: 'Sodium' };
+    handlers['launch:state'][0]({ id: 'pack-1a2b', state: 'stopped', code: 1, crash: { kind: 'missing-dep', vars: { mod: 'Iris', need: 'Sodium' }, fixes: [fix], report: null, code: 1, at: 1 } });
+    await tick();
+    const dlg = dialogs()[0];
+    assert.ok(text(dlg).includes('Не хватает мода «Sodium»') && text(dlg).includes('Без него не работает «Iris»'));
+    await click(btn('Установить «Sodium»', dlg));
+    assert.deepStrictEqual(lastCall('crash:fix').slice(1), ['pack-1a2b', fix]);
+    dlg.close();
+    run("go({ name: 'library' })");
+    await tick();
   });
 
   await step('страница сборки: содержимое, типы, фильтр, обновления, вкл/выкл, удаление', async () => {
@@ -690,9 +734,9 @@ const run = (code) => vm.runInContext(code, ctx);
     // Discord-звонок без кодов
     await click(btn('Позвонить', main()));
     await tick(30);
-    assert.ok(text(main()).includes('Вызов:') || text(main()).includes('Ожидание ответа'));
+    assert.ok(text(main()).includes('Вызов: ждём ответа'));
     assert.ok(calls.some((c) => c[0] === 'friends:callAction' && c[1].action === 'invite'));
-    await click(btn('Отменить', main()));
+    await click(btn('Завершить', main()));
     await tick(30);
 
     // Сообщение + сборка + приглашение в мир без кодов
@@ -759,74 +803,33 @@ const run = (code) => vm.runInContext(code, ctx);
     assert.ok(!body.querySelector('#theme-bg-layer'), 'фон темы удалён');
   });
 
-  await step('демонстрация экрана: фикс чёрного экрана (transceiver direction, muted, always-fullscreen, без minFrameRate)', async () => {
-    run(`
-      const fakeTrack = { kind: 'video', muted: false, contentHint: '', getSettings: () => ({ height: 1080 }), stop() {} };
-      const fakeStream = { getVideoTracks: () => [fakeTrack], getAudioTracks: () => [], getTracks: () => [fakeTrack] };
-      let lastParams = null;
-      const fakeSender = {
-        track: null,
-        streams: [],
-        async replaceTrack(t) { this.track = t; },
-        setStreams(s) { this.streams = [s]; },
-        getParameters() { return { encodings: [{}] }; },
-        async setParameters(p) { lastParams = p; },
-      };
-      const fakeDeadTransceiver = { mid: null, direction: 'sendrecv', sender: { track: null }, receiver: { track: { kind: 'video', muted: true } } };
-      const fakeTransceiver = { mid: '1', direction: 'inactive', sender: fakeSender, receiver: { track: { kind: 'video', muted: true } } };
-      const fakePc = {
-        signalingState: 'stable',
-        localDescription: { sdp: 'v=0\\r\\nm=video 9' },
-        getTransceivers: () => [fakeDeadTransceiver, fakeTransceiver],
-        getReceivers: () => [{ track: fakeTransceiver.receiver.track }],
-        async createOffer() { return { type: 'offer', sdp: 'v=0\\r\\nm=video 9' }; },
-        async createAnswer() { return { type: 'answer', sdp: 'v=0\\r\\nm=video 9' }; },
-        async setLocalDescription(d) { this.localDescription = d; },
-        async setRemoteDescription() {},
-        close() {},
-      };
-      globalThis.MediaStream = function MediaStream(tracks) { this.tracks = tracks || []; };
-      state.friends.rtc.status = 'connected';
-      state.friends.rtc.peer = 'Alex';
-      state.friends.rtc.pc = fakePc;
-      state.friends.rtc.videoSender = fakeDeadTransceiver.sender;
-      state.friends.rtc.videoTransceiver = fakeDeadTransceiver;
-      state.friends.rtc.screenOn = true;
-      state.friends.rtc.screenQuality = '1080p';
-      state.friends.rtc.screenStream = fakeStream;
-      globalThis.__screenTest = { fakeTransceiver, fakeTrack, getLastParams: () => lastParams };
-      rtcAttachLocalVideo(fakeStream, '1080p', 60);
-    `);
-    await tick(30);
-    const res = run("({ dir: __screenTest.fakeTransceiver.direction, hint: __screenTest.fakeTrack.contentHint, params: __screenTest.getLastParams() })");
-    assert.strictEqual(res.dir, 'sendrecv', 'трансивер переключён из inactive в sendrecv перед оффером (фикс чёрного экрана)');
-    assert.strictEqual(res.hint, 'detail', 'contentHint=detail для чёткой картинки текста и блоков без мыла');
-    assert.strictEqual(res.params.encodings[0].maxBitrate, 10000000, 'высокий битрейт 10 Мбит/с для чёткого 1080p');
-    assert.strictEqual(res.params.degradationPreference, 'maintain-resolution', 'сохранение полного разрешения без даунскейла');
-
-    // Проверяем приём входящего rtc_offer на стороне зрителя: direction != inactive и кнопка «Во весь экран» в панели звонка
-    run(`
-      state.friends.rtc.screenOn = false;
-      state.friends.rtc.screenStream = null;
-      __screenTest.fakeTransceiver.direction = 'inactive';
-      handleVoiceSignal({ from: 'Alex', kind: 'rtc_offer', data: { sdp: 'v=0\\r\\nm=video 9', hasVideo: true, screenOn: true, screenQuality: '1080p' } });
-      go({ name: 'friends' });
-    `);
-    await tick(30);
-    assert.strictEqual(run("__screenTest.fakeTransceiver.direction"), 'recvonly', 'приёмник ставит recvonly вместо inactive');
-    assert.strictEqual(run("state.friends.rtc.remoteHasVideo"), true, 'флаг remoteHasVideo включён');
-    const fsBtn = btn('Во весь экран', main());
-    btn('Записать видео', main());
-    await click(fsBtn);
+  await step('звонок: чужое предложение не включает микрофон, отказ при занятости, карточка не пересобирается', async () => {
+    run("rtcCleanup(); go({ name: 'friends' });");
     await tick(20);
-    const dlg = dialogs()[0];
-    assert.ok(dlg && text(dlg).includes('В эфире'), 'кнопка «Во весь экран» в панели звонка открывает просмотрщик');
-    btn('Записать видео', dlg);
-    const vid = all(dlg, (e) => e.tagName === 'VIDEO')[0];
-    assert.strictEqual(vid.muted, true, '<video> всегда muted=true чтобы не было чёрного экрана из-за автоплея');
-    await click(btn('Закрыть', dlg));
-    run("rtcCleanup();");
-    await tick(15);
+    run("handleVoiceSignal({ from: 'Alex', kind: 'rtc_offer', data: { sdp: 'v=0' } });");
+    await tick(10);
+    assert.strictEqual(run('state.friends.rtc.pc'), null, 'без ответа на звонок соединение не создаётся');
+    run("handleVoiceSignal({ from: 'Alex', kind: 'call_invite', data: {} });");
+    await tick(10);
+    assert.ok(text(main()).includes('Входящий звонок'));
+    run("handleVoiceSignal({ from: 'Bob', kind: 'call_invite', data: {} });");
+    await tick(10);
+    assert.ok(calls.some((c) => c[0] === 'friends:callAction' && c[1].action === 'decline' && c[1].to === 'Bob' && c[1].data.busy), 'занято');
+    run("handleVoiceSignal({ from: 'Alex', kind: 'call_hangup', data: {} });");
+    await tick(10);
+    assert.strictEqual(run('state.friends.rtc.status'), 'idle');
+    run("Object.assign(state.friends.rtc, { status: 'connected', peer: 'Alex', startedAt: 1 }); rtcSync();");
+    const card = main().querySelector('.call');
+    const micBtn = btn('Микрофон вкл', card);
+    await click(micBtn);
+    assert.ok(text(card).includes('Микрофон выкл'));
+    run('render();');
+    assert.strictEqual(main().querySelector('.call'), card, 'перерисовка страницы не трогает карточку звонка');
+    run("go({ name: 'library' });");
+    assert.ok(body.querySelector('#global-call-bar'), 'на другой странице — плашка звонка');
+    run("rtcCleanup(); go({ name: 'friends' });");
+    assert.ok(!body.querySelector('#global-call-bar'));
+    assert.strictEqual(JSON.stringify(run("iceOut({ candidate: { candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 } })")), '{"candidate":"candidate:1","sdpMid":"0","sdpMLineIndex":0}', 'адрес уходит обычным объектом');
   });
 
   await step('чат: вложения GIF/файлов и контекстное меню ПКМ (копировать, закрепить, ответить, удалить)', async () => {

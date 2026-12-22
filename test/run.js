@@ -1283,7 +1283,7 @@ test('языковые пакеты: все строки переведены н
       assert.strictEqual(ctx.window.I18N.tr(src), exp, `${code}: ${src}`);
     }
     if (code !== 'kk') {
-      const uiSrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+      const uiSrc = ['extras.js', 'calls.js', 'app.js'].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1');
       const re = /'([^'\\\n]{0,260})'|"([^"\\\n]{0,260})"/g;
       let m;
       while ((m = re.exec(uiSrc))) {
@@ -3202,6 +3202,57 @@ test('telemetry: отправка уведомления о входе (Discord 
   assert.strictEqual(sent[1].body.mcVersion, '1.21.1');
 });
 
+test('друзья: сообщение ждёт подтверждения, не теряется и не двоится', async () => {
+  useHome();
+  const store = lib('store');
+  store.saveAccountRaw({ id: 'a1', type: 'offline', name: 'Me', uuid: 'b'.repeat(32) });
+  const friends = lib('friends');
+  const real = lib('friends-net').createTransport();
+  const sent = [];
+  friends._useTransport({ ...real, start: async () => {}, stop() {}, reconnect() {}, sendTo: async (to, kind, payload) => { sent.push({ to, kind, payload }); return true; } });
+  try {
+    friends.startNetwork();
+    await friends.addFriend('Alex').catch(() => {});
+    friends._handleIncomingMessage({ from: 'Alex', kind: 'friend_acc', ts: Date.now() });
+    const id = friends.getState().friends[0].id;
+    const m = friends.sendChat({ friendId: id, text: 'привет' });
+    const st = () => friends.getState().messages.find((x) => x.id === m.id).status;
+    assert.strictEqual(st(), 'wait', 'отправлено — ещё не значит доставлено');
+    friends._handleIncomingMessage({ from: 'Mallory', kind: 'chat_ack', payload: { ids: [m.id] }, ts: Date.now() });
+    assert.strictEqual(st(), 'wait', 'чужое подтверждение не считается');
+    friends._handleIncomingMessage({ from: 'Alex', kind: 'chat_ack', payload: { ids: [m.id] }, ts: Date.now() });
+    assert.strictEqual(st(), 'ok');
+    const n = friends.getState().messages.length;
+    const inc = { from: 'Alex', kind: 'chat', ack: 1, payload: { id: 'x1', text: 'ответ' }, ts: Date.now() };
+    friends._handleIncomingMessage(inc);
+    friends._handleIncomingMessage(inc);
+    assert.strictEqual(friends.getState().messages.length, n + 1, 'повтор не показываем дважды');
+    assert.strictEqual(sent.filter((x) => x.kind === 'chat_ack' && x.payload.ids[0] === 'x1').length, 2, 'но подтверждаем оба раза');
+  } finally { friends.shutdown(); friends._useTransport(real); }
+});
+
+test('ai-actions: доступ к лаунчеру — настройки по списку, данные без ключей, друзья', async () => {
+  useHome();
+  const store = lib('store');
+  const acts = lib('ai-actions');
+  assert.strictEqual(acts.sanitize({ action: 'set_setting', key: 'javaPath', value: 'C:/evil.exe' }), null, 'путь к Java менять нельзя');
+  assert.strictEqual(acts.sanitize({ action: 'set_setting', key: 'geminiKey', value: 'x' }), null);
+  assert.strictEqual(acts.sanitize({ action: 'set_setting', key: 'constructor', value: 'x' }), null);
+  assert.strictEqual(acts.sanitize({ action: 'open_page', page: 'evil' }), null);
+  const run = (a) => acts.run(acts.sanitize(a), { fallbackId: null, deps: { runningIds: () => [] } });
+  await run({ action: 'set_setting', key: 'showStats', value: false });
+  assert.strictEqual(store.getPublicSettings().showStats, false);
+  await assert.rejects(run({ action: 'set_setting', key: 'theme', value: 'нет такой' }), /Такого значения/);
+  store.setSettings({ geminiKey: 'SECRET-KEY-123' });
+  const r = await run({ action: 'look', what: 'settings' });
+  assert.ok(r.data.includes('showStats=false') && !/SECRET|Key/.test(r.data));
+  for (const what of ['friends', 'system', 'stats']) assert.ok((await run({ action: 'look', what })).data);
+  const inst = store.createInstance({ name: 'P', mcVersion: '1.21.4', loader: 'fabric' });
+  for (const what of ['mods', 'worlds', 'screenshots', 'log']) assert.ok((await run({ action: 'look', what, instance: inst.id })).data.includes('P'), what);
+  await assert.rejects(run({ action: 'send_message', friend: 'Кто-то', text: 'x' }), /не найден в списке/);
+  await assert.rejects(run({ action: 'stop_game', instance: inst.id }), /не запущена/);
+});
+
 test('ai-actions: полное управление сборкой (update_instance, duplicate_instance, delete_instance) и дата сборки', async () => {
   useHome();
   mockFetch();
@@ -3311,6 +3362,176 @@ test('providers.listFiles: возвращает версию Minecraft (mc) дл
   const cf = lib('providers/curseforge').create('k');
   const cfList = await cf.listFiles({ id: '99', type: 'modpack' });
   assert.strictEqual(cfList[0].mc, '1.21.4');
+});
+
+// ---------- 1.6: вылеты, копии миров, статистика, откат ----------
+test('вылет: разбор причин по выводу игры', () => {
+  const { diagnose } = lib('crash');
+  const cases = [
+    ["Mod 'Iris' (iris) 1.7.0 requires version 0.5.8 or later of mod 'Sodium' (sodium), which is missing!", 'missing-dep', 'iris', 'sodium'],
+    ["\t - Mod 'Foo Bar' (foobar) 2.1 requires any version of fabric-api, which is missing!", 'missing-dep', 'foobar', 'fabric-api'],
+    ["Mod 'Iris' (iris) 1.7.0 requires version 0.5.8 or later of mod 'Sodium' (sodium), but only the wrong version is present: 0.4.1!", 'dep-version', 'iris', 'sodium'],
+    ["Mod 'Lithium' (lithium) 0.12 requires version 1.21.1 of 'Minecraft' (minecraft), but only the wrong version is present: 1.20.1!", 'mc-version', 'lithium'],
+    ["Mod 'X' (x) 1 requires version 0.16.0 or later of mod 'Fabric Loader' (fabricloader), but only the wrong version is present: 0.15.1!", 'loader-old', 'x'],
+    ["Mod 'X' (x) 1 requires version 21 or later of 'OpenJDK 64-Bit Server VM' (java), but only the wrong version is present: 17!", 'java-old'],
+    ["Missing or unsupported mandatory dependencies:\n\tMod ID: 'geckolib', Requested by: 'mowzies', Expected range: '[4.2,)', Actual version: '[MISSING]'", 'missing-dep', 'mowzies', 'geckolib'],
+    ["Mod §emowzies§r requires §6geckolib§r §o4.2 or above§r\nCurrently, §6geckolib§r is §onot installed", 'missing-dep', 'mowzies', 'geckolib'],
+    ["Mod 'A' (a) 1.0 is incompatible with any version of mod 'B' (b), but a matching version is present: 2!", 'incompatible', 'a', 'b'],
+    ['java.lang.OutOfMemoryError: Java heap space', 'memory-low'],
+    ['Error occurred during initialization of VM\nCould not reserve enough space for 16777216KB object heap', 'memory-high'],
+    ['Unrecognized VM option \'UseMagicGC\'\nError: Could not create the Java Virtual Machine.', 'jvm-args'],
+    ['java.lang.UnsupportedClassVersionError: net/x/Main has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of', 'java-old'],
+    ["RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'badmod'!", 'mod-error', 'badmod'],
+    ['Mixin apply for mod sodium failed sodium.mixins.json:X', 'mod-error', 'sodium'],
+    ['java.util.zip.ZipException: zip END header not found\n at C:\\game\\mods\\Cool Mod-1.2.jar', 'broken-jar'],
+    ['GLFW error 65542: WGL: The driver does not appear to support OpenGL', 'gpu'],
+    ['NullPointerException\n\tat TRANSFORMER/minecraft@1.21/net.X\n\tat TRANSFORMER/create@6.0/com.Y', 'suspect', 'create'],
+    ['Stopping!', 'unknown'],
+  ];
+  for (const [text, kind, modId, needId] of cases) {
+    const d = diagnose('[main/INFO]: Loading Minecraft\n' + text + '\n');
+    assert.strictEqual(d.kind, kind, text);
+    assert.strictEqual(d.modId, modId, text);
+    assert.strictEqual(d.needId, needId, text);
+  }
+  assert.strictEqual(diagnose(cases[12][0]).vars.java, '21');
+  assert.strictEqual(diagnose(cases[15][0]).file, 'Cool Mod-1.2.jar');
+});
+
+test('вылет: исправления находят файл мода и применяются', async () => {
+  useHome();
+  const store = lib('store');
+  const P = lib('paths');
+  const crash = lib('crash');
+  const mods = lib('mods');
+  const inst = store.createInstance({ name: 'C', mcVersion: '1.20.1', loader: 'fabric', memoryMb: 2048 });
+  const dir = path.join(P.gameDir(inst.id), 'mods');
+  fs.mkdirSync(dir, { recursive: true });
+  const jar = (id) => makeZip([{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ schemaVersion: 1, id })) }]);
+  fs.writeFileSync(path.join(dir, 'aaa.jar'), jar('other'));
+  fs.writeFileSync(path.join(dir, 'strange-name.jar'), jar('badmod'));
+  fs.mkdirSync(path.join(P.gameDir(inst.id), 'crash-reports'));
+  fs.writeFileSync(path.join(P.gameDir(inst.id), 'crash-reports', 'crash-1.txt'), "Could not execute entrypoint stage 'main' due to errors, provided by 'badmod'");
+  const r = await crash.analyze(inst.id, { lines: ['x'], since: Date.now() - 1000, code: 1 });
+  assert.deepStrictEqual([r.kind, r.report, r.fixes[0].type, r.fixes[0].file], ['mod-error', 'crash-1.txt', 'disable', 'strange-name.jar']);
+  await crash.applyFix(inst.id, r.fixes[0]);
+  assert.strictEqual(mods.list(inst.id).find((m) => m.fileName === 'strange-name.jar').enabled, false);
+  // старый отчёт к новому запуску не относится
+  assert.strictEqual((await crash.analyze(inst.id, { lines: [], since: Date.now() + 60000, code: 1 })).kind, 'unknown');
+  await assert.rejects(crash.applyFix(inst.id, { type: 'install', id: 'whatever' }), /Неизвестное/);
+  await assert.rejects(crash.applyFix(inst.id, { type: 'disable', file: '../x.jar' }), /Недопустимое/);
+  assert.throws(() => crash.reportPath(inst.id, '..\\..\\a.txt'));
+  assert.strictEqual(crash.memoryFix({ memoryMb: 4096 }, 'up', 16384), 6144);
+  assert.strictEqual(crash.memoryFix({ memoryMb: 6144 }, 'up', 8192), null);
+  assert.strictEqual(crash.memoryFix({ memoryMb: 16384 }, 'down', 8192), 4096);
+});
+
+test('миры: копия, экономия места, восстановление, лимит копий', async () => {
+  useHome();
+  const store = lib('store');
+  const P = lib('paths');
+  const worlds = lib('worlds');
+  const inst = store.createInstance({ name: 'W', mcVersion: '1.20.1', loader: 'vanilla' });
+  const w = path.join(P.gameDir(inst.id), 'saves', 'Мой мир');
+  fs.mkdirSync(path.join(w, 'region'), { recursive: true });
+  const put = (f, s) => fs.writeFileSync(path.join(w, f), s);
+  put('level.dat', 'one'); put('region/r.0.0.mca', 'chunks'); put('session.lock', 'l');
+  assert.deepStrictEqual((await worlds.backupAll(inst.id)).made, ['Мой мир']);
+  assert.deepStrictEqual((await worlds.backupAll(inst.id)).made, [], 'мир не менялся — новая копия не нужна');
+  put('level.dat', 'second');
+  assert.strictEqual((await worlds.backupAll(inst.id)).made.length, 1);
+  let l = (await worlds.list(inst.id))[0];
+  assert.strictEqual(l.copies.length, 2);
+  assert.strictEqual(l.copies[0].copied, 6, 'скопирован только изменившийся файл');
+  const data = (at) => path.join(worlds.backupsRoot(inst.id), 'Мой мир', String(at), 'data');
+  assert.ok(!fs.existsSync(path.join(data(l.copies[0].at), 'session.lock')));
+  assert.strictEqual(fs.readFileSync(path.join(data(l.copies[1].at), 'level.dat'), 'utf8'), 'one');
+
+  // восстановление: нынешний мир уходит в копию, а изменения в мире не портят архив
+  put('level.dat', 'third!!'); put('extra.dat', 'e');
+  await worlds.restore(inst.id, 'Мой мир', l.copies[1].at);
+  assert.strictEqual(fs.readFileSync(path.join(w, 'level.dat'), 'utf8'), 'one');
+  assert.ok(!fs.existsSync(path.join(w, 'extra.dat')));
+  put('region/r.0.0.mca', 'CHANGED');
+  l = (await worlds.list(inst.id))[0];
+  assert.strictEqual(l.copies[0].reason, 'restore');
+  assert.strictEqual(fs.readFileSync(path.join(data(l.copies[0].at), 'level.dat'), 'utf8'), 'third!!');
+  for (const c of l.copies) assert.strictEqual(fs.readFileSync(path.join(data(c.at), 'region', 'r.0.0.mca'), 'utf8'), 'chunks');
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(w)), ['Мой мир']);
+
+  // ручные копии не вытесняются автоматическими
+  await worlds.backup(inst.id, 'Мой мир');
+  for (let i = 0; i < 5; i++) { put('level.dat', 'n' + 'x'.repeat(i + 10)); await worlds.backupAll(inst.id, { keep: 3 }); }
+  l = (await worlds.list(inst.id))[0];
+  assert.deepStrictEqual([l.copies.filter((c) => c.reason === 'manual').length, l.copies.filter((c) => c.reason !== 'manual').length], [1, 3]);
+  // большой мир сам не копируется, удалённый — восстанавливается
+  put('level.dat', 'big');
+  assert.deepStrictEqual((await worlds.backupAll(inst.id, { limit: 1 })).big, ['Мой мир']);
+  fs.rmSync(w, { recursive: true });
+  l = (await worlds.list(inst.id))[0];
+  assert.strictEqual(l.exists, false);
+  await worlds.restore(inst.id, 'Мой мир', l.copies[0].at);
+  assert.ok(fs.existsSync(path.join(w, 'level.dat')));
+  await assert.rejects(worlds.backup(inst.id, '../x'), /Некорректное/);
+  await assert.rejects(worlds.restore(inst.id, 'Мой мир', '..'), /не найдена/);
+});
+
+test('статистика: полночь, серия дней, любимая сборка', () => {
+  useHome();
+  const store = lib('store');
+  const stats = lib('stats');
+  const a = store.createInstance({ name: 'A', mcVersion: '1.20.1', loader: 'vanilla' });
+  const b = store.createInstance({ name: 'B', mcVersion: '1.20.1', loader: 'vanilla' });
+  const now = new Date(2026, 4, 10, 15).getTime();
+  stats.add(a.id, new Date(2026, 4, 8, 23, 0).getTime(), new Date(2026, 4, 9, 2, 0).getTime());
+  stats.add(b.id, new Date(2026, 4, 9, 12, 0).getTime(), new Date(2026, 4, 9, 13, 0).getTime());
+  stats.launched(a.id);
+  const s = stats.summary({ days: 7, now });
+  assert.strictEqual(s.days.length, 7);
+  assert.deepStrictEqual(s.days.slice(-3).map((d) => d.ms / 3600000), [1, 3, 0]);
+  assert.deepStrictEqual([s.streak, s.activeDays, s.items[0].name, s.items[0].launches, s.best.day], [2, 2, 'A', 1, '2026-05-09']);
+  store.deleteInstance(a.id);
+  const gone = stats.summary({ days: 7, now }).items[0];
+  assert.deepStrictEqual([gone.name, gone.exists], ['A', false]);
+});
+
+test('откат мода: возвращает прежний файл, в том числе с тем же именем', async () => {
+  useHome();
+  const store = lib('store');
+  const P = lib('paths');
+  const mods = lib('mods');
+  const inst = store.createInstance({ name: 'R', mcVersion: '1.20.1', loader: 'fabric' });
+  let cur = { fileId: '1', fileName: 'm.jar', versionName: '1.0' };
+  let fail = false;
+  const deps = {
+    providerFor: () => ({ resolveFile: async () => ({ url: 'https://x/m', deps: [], ...cur }), getProject: async () => ({ title: 'M' }) }),
+    download: async (u, dest) => { if (fail) throw new Error('сеть'); fs.writeFileSync(dest, 'v' + cur.versionName); },
+  };
+  const file = (n) => path.join(P.gameDir(inst.id), 'mods', n);
+  const hist = () => fs.readdirSync(path.join(P.instanceDir(inst.id), 'mod-history')).length;
+  await mods.install(inst.id, { source: 'modrinth', id: 'M' }, () => {}, deps);
+  assert.strictEqual(mods.list(inst.id)[0].prev, undefined);
+  cur = { fileId: '2', fileName: 'm.jar', versionName: '2.0' };
+  await mods.update(inst.id, 'm.jar', 'mod', () => {}, deps);
+  assert.strictEqual(mods.list(inst.id)[0].prev.version, '1.0');
+  cur = { fileId: '3', fileName: 'm-3.jar', versionName: '3.0' };
+  fail = true;
+  await assert.rejects(mods.update(inst.id, 'm.jar', 'mod', () => {}, deps), /сеть/);
+  assert.strictEqual(mods.list(inst.id)[0].prev.version, '1.0', 'неудачное обновление не портит откат');
+  assert.strictEqual(hist(), 1);
+  fail = false;
+  await mods.update(inst.id, 'm.jar', 'mod', () => {}, deps);
+  assert.strictEqual(hist(), 1);
+  mods.toggle(inst.id, 'm-3.jar', false);
+  assert.strictEqual(mods.rollback(inst.id, 'm-3.jar').version, '2.0');
+  assert.strictEqual(fs.readFileSync(file('m.jar.disabled'), 'utf8'), 'v2.0');
+  assert.ok(!fs.existsSync(file('m-3.jar.disabled')));
+  const l = mods.list(inst.id);
+  assert.deepStrictEqual([l.length, l[0].version, l[0].enabled, l[0].prev], [1, '2.0', false, undefined]);
+  assert.throws(() => mods.rollback(inst.id, 'm.jar'), /не сохранилась/);
+  await mods.update(inst.id, 'm.jar', 'mod', () => {}, deps);
+  mods.remove(inst.id, 'm-3.jar');
+  assert.strictEqual(hist(), 0);
 });
 
 // ---------- запуск ----------

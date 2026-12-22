@@ -56,11 +56,11 @@ function list() {
 
 const mime = (f) => (/\.png$/i.test(f) ? 'image/png' : 'image/jpeg');
 
-/** Маленькое превью (JPEG) с кэшем на диске, чтобы вкладка открывалась быстро. */
-function thumb(instId, file) {
+/** Уменьшенная копия (JPEG) с кэшем на диске, чтобы вкладка открывалась быстро. */
+function thumb(instId, file, width = THUMB_W) {
   const p = shotPath(instId, file);
   const st = fs.statSync(p);
-  const key = crypto.createHash('sha1').update(`${p}|${st.mtimeMs}|${st.size}`).digest('hex');
+  const key = crypto.createHash('sha1').update(`${p}|${st.mtimeMs}|${st.size}${width === THUMB_W ? '' : '|' + width}`).digest('hex');
   const cacheFile = path.join(P.ensure(path.join(P.get().cache, 'thumbs')), key + '.jpg');
   try {
     return 'data:image/jpeg;base64,' + fs.readFileSync(cacheFile).toString('base64');
@@ -72,7 +72,7 @@ function thumb(instId, file) {
   const img = nativeImage.createFromPath(p);
   if (img.isEmpty()) throw new Error('Не удалось прочитать картинку');
   const size = img.getSize();
-  const small = size.width > THUMB_W ? img.resize({ width: THUMB_W, quality: 'good' }) : img;
+  const small = size.width > width ? img.resize({ width, quality: 'good' }) : img;
   const jpg = small.toJPEG(78);
   try {
     fs.writeFileSync(cacheFile, jpg);

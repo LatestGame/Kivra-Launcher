@@ -7,6 +7,7 @@ const net = require('net');
 const dgram = require('dgram');
 const os = require('os');
 const crypto = require('crypto');
+const { StringDecoder } = require('string_decoder');
 const { EventEmitter } = require('events');
 
 const LAN_DISCOVERY_PORT = 4446;
@@ -14,11 +15,14 @@ const LAN_MULTICAST = '239.255.77.88';
 const BROKERS = [
   { host: 'broker.emqx.io', port: 8883 },
   { host: 'broker.hivemq.com', port: 8883 },
-  { host: 'test.mosquitto.org', port: 8883 },
+  { host: 'test.mosquitto.org', port: 8886 },
 ];
 
 const topicForNick = (nick) => 'kivra/u1/' + crypto.createHash('sha256').update(String(nick || '').trim().toLowerCase()).digest('hex').slice(0, 32);
 const legacyTopicForNick = (nick) => 'voxira/u1/' + crypto.createHash('sha256').update(String(nick || '').trim().toLowerCase()).digest('hex').slice(0, 32);
+
+// Звонки и служебные ответы старым версиям (до 1.3) не дублируем — иначе серверы режут поток
+const LIVE_KIND = /^(rtc_|p2p_|chat_ack|file_)/;
 
 function encodeVarLen(n) {
   const bytes = [];
@@ -105,12 +109,13 @@ function createTransport() {
         seenAt: Date.now(),
       });
     }
+    if (env.kind === 'bye') nearby.delete(env.from.trim().toLowerCase());
     bus.emit('message', env, remoteIp || null);
   }
 
   // Подключаемся сразу ко ВСЕМ брокерам одновременно: раньше при сбое лаунчер переходил на запасной брокер,
   // и два друга могли оказаться на разных серверах — сообщения и звонки тогда просто не доходили.
-  const conns = BROKERS.map((broker, i) => ({ broker, i, sock: null, ready: false, ping: null, retry: null, rx: Buffer.alloc(0), topics: new Set() }));
+  const conns = BROKERS.map((broker, i) => ({ broker, i, sock: null, ready: false, ping: null, retry: null, fails: 0, seen: 0, rx: Buffer.alloc(0), topics: new Set() }));
 
   function anyReady() { return conns.some((c) => c.ready); }
 
@@ -132,15 +137,17 @@ function createTransport() {
     for (const c of conns) subscribeConn(c, [topic, legacyTopic]);
   }
 
-  function sendMqttPublish(topic, obj) {
+  /** single — только через один сервер (куски файлов): номер попытки выбирает, через какой. */
+  function sendMqttPublish(topic, obj, single = null) {
     if (!topic) return false;
     let payload;
     try { payload = Buffer.from(JSON.stringify(obj), 'utf8'); } catch { return false; }
     if (payload.length > 3 * 1024 * 1024) return false;
     const pkt = mqttPacket(0x30, Buffer.concat([mqttStr(topic), payload]));
     let ok = false;
-    for (const c of conns) {
-      if (!c.sock || !c.ready) continue;
+    let list = conns.filter((c) => c.sock && c.ready);
+    if (single != null && list.length) list = [list[single % list.length]];
+    for (const c of list) {
       try { c.sock.write(pkt); ok = true; } catch {}
     }
     return ok;
@@ -168,6 +175,7 @@ function createTransport() {
       if (type === 2) { // CONNACK
         if (body.length >= 2 && body[1] === 0) {
           c.ready = true;
+          c.fails = 0;
           c.topics.clear();
           subscribeConn(c, [topicForNick(profile.name), legacyTopicForNick(profile.name)]);
           currentTopic = topicForNick(profile.name);
@@ -194,6 +202,7 @@ function createTransport() {
     if (c.sock) { try { c.sock.destroy(); } catch {} c.sock = null; }
     c.ready = false;
     c.rx = Buffer.alloc(0);
+    c.seen = Date.now();
     c.topics.clear();
     const { host, port } = c.broker;
     const sock = tls.connect({ host, port, servername: host, timeout: 10000 }, () => {
@@ -203,12 +212,16 @@ function createTransport() {
       try { sock.write(mqttPacket(0x10, Buffer.concat([vh, mqttStr(clientId + '-' + c.i)]))); } catch {}
       clearInterval(c.ping);
       c.ping = setInterval(() => {
-        if (c.sock === sock && c.ready) { try { sock.write(Buffer.from([0xc0, 0x00])); } catch {} }
-      }, 25000);
+        if (c.sock !== sock) return;
+        // После сна или смены Wi-Fi соединение умирает молча: на пинг нет ответа — подключаемся заново
+        if (Date.now() - c.seen > 50000) { try { sock.destroy(); } catch {} return; }
+        if (c.ready) { try { sock.write(Buffer.from([0xc0, 0x00])); } catch {} }
+      }, 20000);
       if (c.ping.unref) c.ping.unref();
     });
     c.sock = sock;
     sock.on('data', (chunk) => {
+      c.seen = Date.now();
       c.rx = Buffer.concat([c.rx, chunk]);
       parseConn(c);
     });
@@ -220,7 +233,8 @@ function createTransport() {
       clearInterval(c.ping);
       if (was) bus.emit('status', getStatus());
       if (running) {
-        c.retry = setTimeout(() => connectConn(c), 4000);
+        c.fails++;
+        c.retry = setTimeout(() => connectConn(c), Math.min(60000, 2500 * 2 ** Math.min(5, c.fails - 1)));
         if (c.retry.unref) c.retry.unref();
       }
     };
@@ -237,7 +251,7 @@ function createTransport() {
     for (const c of conns) {
       clearTimeout(c.retry);
       clearInterval(c.ping);
-      if (c.sock) { try { c.sock.destroy(); } catch {} c.sock = null; }
+      if (c.sock) { const s = c.sock; c.sock = null; try { s.end(); } catch {} } // end, а не destroy — чтобы прощание успело уйти
       c.ready = false;
       c.topics.clear();
     }
@@ -252,6 +266,7 @@ function createTransport() {
       accType: profile.type || 'offline',
       uuid: profile.uuid || '',
       tcpPort,
+      ack: 1,
       activity: profile.activity || 'В лаунчере',
       playtimeMs: Number(profile.playtimeMs || 0),
     }), 'utf8');
@@ -263,9 +278,10 @@ function createTransport() {
   function startLan() {
     tcpSrv = net.createServer((sock) => {
       let buf = '';
+      const dec = new StringDecoder('utf8'); // русская буква может разорваться между двумя пакетами
       sock.on('error', () => sock.destroy());
       sock.on('data', (chunk) => {
-        buf += chunk.toString('utf8');
+        buf += dec.write(chunk);
         if (buf.length > 64 * 1024 * 1024) return sock.destroy();
         let nl;
         while ((nl = buf.indexOf('\n')) >= 0) {
@@ -335,7 +351,7 @@ function createTransport() {
     });
   }
 
-  async function sendTo(targetNick, kind, payload = {}, directHost = null) {
+  async function sendTo(targetNick, kind, payload = {}, directHost = null, { single = null } = {}) {
     const cleanTarget = String(targetNick || '').trim();
     if (!cleanTarget || !profile.name) return false;
     if (running && !anyReady()) {
@@ -350,6 +366,7 @@ function createTransport() {
       accType: profile.type || 'offline',
       uuid: profile.uuid || '',
       tcpPort,
+      ack: 1, // этот лаунчер подтверждает получение сообщений
       activity: profile.activity || 'В лаунчере',
       playtimeMs: Number(profile.playtimeMs || 0),
       kind,
@@ -363,10 +380,18 @@ function createTransport() {
     const tcpPromise = (tcpHost && tcpTargetPort)
       ? sendDirectTcp(tcpHost, tcpTargetPort, env)
       : Promise.resolve(false);
+    if (single != null) return (await tcpPromise) || sendMqttPublish(topicForNick(cleanTarget), env, single);
     const mqttPrimary = sendMqttPublish(topicForNick(cleanTarget), env);
-    sendMqttPublish(legacyTopicForNick(cleanTarget), env);
+    if (!LIVE_KIND.test(kind)) sendMqttPublish(legacyTopicForNick(cleanTarget), env);
     const tcpSent = await tcpPromise;
     return !!(tcpSent || mqttPrimary);
+  }
+
+  /** После сна компьютера: старые соединения мертвы, подключаемся сразу. */
+  function reconnect() {
+    if (!running) return;
+    for (const c of conns) { c.fails = 0; connectConn(c); }
+    sendLanBeacon();
   }
 
   function setProfile(p) {
@@ -422,6 +447,7 @@ function createTransport() {
   return {
     start,
     stop,
+    reconnect,
     setProfile,
     sendTo,
     sendLanBeacon,

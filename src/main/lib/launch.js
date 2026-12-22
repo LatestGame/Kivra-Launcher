@@ -6,6 +6,8 @@ const readline = require('readline');
 const { spawn } = require('child_process');
 const P = require('./paths');
 const store = require('./store');
+const worlds = require('./worlds');
+const crash = require('./crash');
 const mojang = require('./mojang');
 const javaLib = require('./java');
 const loaders = require('./loaders');
@@ -219,6 +221,9 @@ async function start(instId, { send, server = null }) {
     const t0 = Date.now();
     let inst = store.getInstance(instId);
     const settings = store.getSecrets();
+    // Копии изменившихся миров делаются, пока готовится игра; дождёмся их перед самым запуском
+    const prefs = store.getPublicSettings();
+    const backupP = prefs.worldBackup ? worlds.backupAll(instId, { keep: prefs.worldBackupKeep }).catch(() => null) : null;
     const cachedLaunchId = inst.loader === 'vanilla'
       ? inst.mcVersion
       : (inst.launchVersionId && fs.existsSync(mojang.versionFile(inst.launchVersionId)) ? inst.launchVersionId : null);
@@ -327,6 +332,14 @@ async function start(instId, { send, server = null }) {
     let boundUuid = account.uuid;
     try { boundUuid = friends.vorxToken ? friends.vorxToken.assertBoundIdentity({ name: account.name, type: account.offline ? 'offline' : 'msa', uuid: account.uuid }).uuid : account.uuid; } catch {}
 
+    const saved = backupP && await Promise.race([backupP, new Promise((r) => setTimeout(r, 400))])
+      || (backupP && (emit('Копии миров', 0, 1, true), await backupP));
+    if (saved) {
+      if (saved.made.length) log('Сохранены копии миров: ' + saved.made.join(', '));
+      if (saved.big.length) log('Миры больше 3 ГБ сами не копируются — сделайте копию во вкладке «Миры»: ' + saved.big.join(', '));
+      for (const f of saved.failed) log(`Не удалось скопировать мир «${f.world}»: ${f.message}`);
+    }
+
     log(`Подготовка заняла ${((Date.now() - t0) / 1000).toFixed(1)} с`);
     log(`Запуск «${inst.name}»: Minecraft ${inst.mcVersion}, ${inst.loader}, игрок ${account.name}`);
     const child = spawn(javaPath, [...cmd.jvm, cmd.mainClass, ...cmd.game], {
@@ -335,7 +348,10 @@ async function start(instId, { send, server = null }) {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
-    running.set(instId, { child });
+    const session = { child, stopped: false };
+    running.set(instId, session);
+    const spawnedAt = Date.now();
+    const recent = []; // последние строки вывода — по ним разбираем вылет
     try { friends.onLaunchStart(instId, { server }); } catch {}
     send('launch:state', { id: instId, state: 'running' });
 
@@ -343,15 +359,21 @@ async function start(instId, { send, server = null }) {
     const pipe = (s) => readline.createInterface({ input: s }).on('line', (l) => {
       const clean = secret ? l.split(secret).join('***') : l;
       log(clean);
+      recent.push(clean);
+      if (recent.length > 3000) recent.splice(0, 1000);
       try { friends.onGameLog(instId, clean); } catch {}
     });
     pipe(child.stdout);
     pipe(child.stderr);
 
     let finished = false;
-    const finish = (code) => {
+    const finish = async (code) => {
       if (finished) return;
       finished = true;
+      // Разбор вылета — только если игра упала сама, а не её остановили
+      const info = code !== 0 && !session.stopped
+        ? await crash.analyze(instId, { lines: recent, since: spawnedAt, code }).catch(() => null)
+        : null;
       running.delete(instId);
       try { if (friends.gameIpc) friends.gameIpc.destroyChannel(instId); } catch {}
       try {
@@ -360,10 +382,11 @@ async function start(instId, { send, server = null }) {
         /* сборку могли удалить */
       }
       try { friends.onLaunchStop(instId); } catch {}
-      send('launch:state', { id: instId, state: 'stopped', code });
+      send('launch:state', { id: instId, state: 'stopped', code: session.stopped ? 0 : code, crash: info });
     };
     child.on('error', (e) => {
       log('Не удалось запустить Java: ' + e.message);
+      recent.push(String(e.message));
       finish(-1);
     });
     child.on('close', (code) => finish(code));
@@ -379,7 +402,10 @@ async function start(instId, { send, server = null }) {
 
 function stop(instId) {
   const r = running.get(instId);
-  if (r && r.child) r.child.kill();
+  if (r && r.child) {
+    r.stopped = true;
+    r.child.kill();
+  }
 }
 
 const runningIds = () => [...running.keys()];

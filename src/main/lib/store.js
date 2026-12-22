@@ -99,8 +99,9 @@ const DEFAULTS = {
 };
 const ON_LAUNCH = ['keep', 'minimize'];
 const UI_SCALES = [90, 100, 110, 125];
-const MOTIONS = ['full', 'reduced', 'off'];
+const MOTIONS = ['auto', 'full', 'reduced', 'off'];
 const START_PAGES = ['library', 'discover', 'friends', 'last'];
+const BACKUP_KEEP = [3, 5, 10, 20]; // сколько автоматических копий каждого мира хранить
 const DENSITIES = ['normal', 'compact'];
 const SOURCES = ['modrinth', 'curseforge'];
 const NEW_LOADERS = ['fabric', 'quilt', 'forge', 'neoforge', 'vanilla'];
@@ -209,7 +210,7 @@ function getPublicSettings() {
     sfxVolume: Number.isFinite(Number(s.sfxVolume)) ? Math.min(100, Math.max(0, Math.round(Number(s.sfxVolume)))) : 60,
     sfxMinor: s.sfxMinor !== false,
     uiScale: UI_SCALES.includes(Number(s.uiScale)) ? Number(s.uiScale) : 100,
-    motion: MOTIONS.includes(s.motion) ? s.motion : 'full',
+    motion: MOTIONS.includes(s.motion) ? s.motion : 'auto',
     startPage: START_PAGES.includes(s.startPage) ? s.startPage : 'library',
     lastPage: START_PAGES.includes(s.lastPage) && s.lastPage !== 'last' ? s.lastPage : 'library',
     showResume: s.showResume !== false,
@@ -225,6 +226,10 @@ function getPublicSettings() {
     downloadSpeed: DL_SPEEDS[s.downloadSpeed] ? s.downloadSpeed : 'normal',
     autostart: s.autostart === true,
     hwAccel: s.hwAccel !== false,
+    worldBackup: s.worldBackup !== false,
+    worldBackupKeep: BACKUP_KEEP.includes(Number(s.worldBackupKeep)) ? Number(s.worldBackupKeep) : 5,
+    heroShot: s.heroShot === true,
+    showStats: s.showStats !== false,
   };
 }
 
@@ -273,7 +278,8 @@ function setSettings(patch) {
   if (typeof patch.gameFullscreen === 'boolean') s.gameFullscreen = patch.gameFullscreen;
   if (typeof patch.extraJvmArgs === 'string') s.extraJvmArgs = cleanJvmArgs(patch.extraJvmArgs);
   if (DENSITIES.includes(patch.density)) s.density = patch.density;
-  for (const k of ['grain', 'bgGrid', 'autostart', 'hwAccel']) if (typeof patch[k] === 'boolean') s[k] = patch[k];
+  if (BACKUP_KEEP.includes(Number(patch.worldBackupKeep))) s.worldBackupKeep = Number(patch.worldBackupKeep);
+  for (const k of ['grain', 'bgGrid', 'autostart', 'hwAccel', 'worldBackup', 'heroShot', 'showStats']) if (typeof patch[k] === 'boolean') s[k] = patch[k];
   if (SOURCES.includes(patch.defaultSource)) s.defaultSource = patch.defaultSource;
   if (NEW_LOADERS.includes(patch.defaultLoader)) s.defaultLoader = patch.defaultLoader;
   if (DL_SPEEDS[patch.downloadSpeed]) s.downloadSpeed = patch.downloadSpeed;

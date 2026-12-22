@@ -1,12 +1,15 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, shell, session, dialog, clipboard, Notification, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, dialog, clipboard, Notification, desktopCapturer, systemPreferences, powerMonitor } = require('electron');
 
 // Prevent Chromium from throttling WebRTC screen sharing / voice capture while Minecraft is in the foreground
 if (app && app.commandLine) {
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
   app.commandLine.appendSwitch('disable-background-timer-throttling');
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+  // Настоящий адрес вместо имени «….local»: через Radmin VPN и ZeroTier такие имена не находятся, и звонок не соединялся
+  app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion');
 }
 
 // Папка данных — %APPDATA%\KivraLauncher. Раньше лаунчер назывался VoxiraLauncher, ShiftLauncher и CubicLauncher:
@@ -49,9 +52,13 @@ const { tr } = require('./lib/i18n-main');
 const screenshots = require('./lib/screenshots');
 const skins = require('./lib/skins');
 const friends = require('./lib/friends');
+const crash = require('./lib/crash');
+const worlds = require('./lib/worlds');
+const stats = require('./lib/stats');
 
 let win = null;
 let pendingLogin = null;
+let pickedScreen = ''; // что показывать, если Chromium спросит сам (запасной способ захвата)
 
 // Пока идёт игра, лаунчер можно свернуть (настройка «При запуске игры»), чтобы он не отнимал ресурсы.
 let minimizedForGame = false;
@@ -161,6 +168,24 @@ function registerIpc() {
   handle('mods:checkUpdates', (instId, type) => mods.checkUpdates(instId, type));
   handle('mods:update', (instId, file, type) => mods.update(instId, file, type, (p) => send('mods:progress', { instId, ...p })));
 
+  // ---- откат модов, вылеты, копии миров, статистика ----
+  const mustBeStopped = (id) => { if (launch.runningIds().includes(id)) throw new Error('Сначала остановите игру'); };
+  handle('mods:rollback', (instId, file, type) => { mustBeStopped(instId); return mods.rollback(instId, String(file || ''), String(type || 'mod')); });
+  handle('crash:fix', (instId, fix) => { mustBeStopped(instId); return crash.applyFix(instId, fix, { onProgress: (p) => send('mods:progress', { instId, ...p }) }); });
+  handle('crash:open', async (instId, name) => {
+    const err = await shell.openPath(crash.reportPath(instId, name));
+    if (err) throw new Error(err);
+  });
+  handle('worlds:list', (instId) => worlds.list(instId));
+  handle('worlds:backup', (instId, world) => { mustBeStopped(instId); return worlds.backup(instId, world); });
+  handle('worlds:restore', (instId, world, at) => { mustBeStopped(instId); return worlds.restore(instId, world, at); });
+  handle('worlds:removeBackup', (instId, world, at) => worlds.removeBackup(instId, world, at));
+  handle('worlds:openFolder', async (instId) => {
+    const err = await shell.openPath(P.ensure(worlds.backupsRoot(instId)));
+    if (err) throw new Error(err);
+  });
+  handle('stats:summary', (days) => { try { friends.flushPlaytime(); } catch {} return stats.summary({ days }); });
+
   const modpackProgress = (p) => send('modpack:progress', p);
   handle('modpacks:search', (q) => modpacks.search(q));
   handle('modpacks:versions', (q) => modpacks.versions(q || {}));
@@ -224,7 +249,10 @@ function registerIpc() {
     deps: {
       modsProgress: (p) => send('mods:progress', p),
       launchStart: (id, server) => launch.start(id, { send: sendLaunch, server: server || null }).catch(() => {}),
+      launchStop: (id) => launch.stop(id),
+      modpackProgress,
       runningIds: () => launch.runningIds(),
+      settingsChanged: (patch) => applySettingsSideEffects(patch),
     },
   }));
   handle('ai:connect', async (key) => {
@@ -260,6 +288,7 @@ function registerIpc() {
   // ---- скриншоты ----
   handle('screenshots:list', () => screenshots.list());
   handle('screenshots:thumb', (instId, file) => screenshots.thumb(instId, file));
+  handle('screenshots:wide', (instId, file) => screenshots.thumb(instId, file, 1600)); // фон карточки на главной
   handle('screenshots:full', (instId, file) => screenshots.full(instId, file));
   handle('screenshots:open', (instId, file) => screenshots.open(instId, file));
   handle('screenshots:reveal', (instId, file) => screenshots.reveal(instId, file));
@@ -334,11 +363,14 @@ function registerIpc() {
   });
 
   handle('settings:get', () => store.getPublicSettings());
-  handle('settings:set', (patch) => {
-    const res = store.setSettings(patch || {});
+  const applySettingsSideEffects = (patch) => {
     if (patch && typeof patch.autostart === 'boolean' && app.isPackaged) {
       try { app.setLoginItemSettings({ openAtLogin: patch.autostart }); } catch {}
     }
+  };
+  handle('settings:set', (patch) => {
+    const res = store.setSettings(patch || {});
+    applySettingsSideEffects(patch);
     return res;
   });
   // Сведения для раздела «О лаунчере» и подбора памяти
@@ -537,6 +569,13 @@ function registerIpc() {
   handle('clipboard:write', (text) => { clipboard.writeText(String(text || '')); return true; });
   handle('shell:openExternal', (url) => openExternalSafe(url));
   handle('window:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
+  handle('screen:pick', (id) => { pickedScreen = String(id || ''); return true; });
+  // macOS отдельно спрашивает микрофон и камеру; на Windows и Linux просто узнаём, не запрещено ли
+  handle('media:access', async (kind) => {
+    if (!['microphone', 'camera', 'screen'].includes(kind) || !systemPreferences) return 'unknown';
+    if (process.platform === 'darwin' && kind !== 'screen') return (await systemPreferences.askForMediaAccess(kind)) ? 'granted' : 'denied';
+    return systemPreferences.getMediaAccessStatus ? systemPreferences.getMediaAccessStatus(kind) : 'unknown';
+  });
   handle('screen:sources', async () => {
     const list = await desktopCapturer.getSources({
       types: ['screen', 'window'],
@@ -690,6 +729,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false, // проверка орфографии лаунчеру не нужна — экономим память и не качаем словари
+      autoplayPolicy: 'no-user-gesture-required', // голос друга и звонок должны звучать и без щелчка по окну
       backgroundThrottling: false, // не душить WebRTC-звонки и демонстрацию экрана, когда Minecraft на переднем плане
     },
   });
@@ -784,7 +824,9 @@ if (!app.requestSingleInstanceLock()) {
       session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
         try {
           const srcs = await desktopCapturer.getSources({ types: ['screen', 'window'] });
-          cb({ video: srcs[0] || undefined });
+          const hit = srcs.find((s) => s.id === pickedScreen) || srcs[0];
+          pickedScreen = '';
+          cb({ video: hit || undefined });
         } catch {
           cb({});
         }
@@ -798,6 +840,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerIpc();
     friends.startNetwork();
+    try { powerMonitor.on('resume', () => friends.reconnect()); } catch {}
     applyInstallerLanguage().finally(createWindow);
     // заранее обновляем вход Microsoft, чтобы по кнопке «Играть» не ждать сети
     setTimeout(() => {

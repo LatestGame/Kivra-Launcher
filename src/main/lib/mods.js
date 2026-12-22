@@ -296,7 +296,16 @@ async function install(instId, ref, onProgress = () => {}, deps = defaultDeps) {
     const name = safeFileName(file.fileName, type);
     const dest = P.safeJoin(dir, name);
     onProgress({ title, phase: 'download' });
-    await deps.download(file.url, dest, { sha1: file.sha1, sha512: file.sha512 });
+    // прежняя версия уходит в архив отката — до загрузки, потому что новый файл может называться так же
+    const oldMeta = replaceName && meta[keyOf(replaceName)];
+    const kept = oldMeta && String(oldMeta.fileId) !== String(file.fileId) ? keepPrevious(instId, type, dir, replaceName, oldMeta) : null;
+    try {
+      await deps.download(file.url, dest, { sha1: file.sha1, sha512: file.sha512 });
+    } catch (e) {
+      if (kept) dropPrevious(instId, kept);
+      throw e;
+    }
+    if (kept) savePrevious(instId, kept);
 
     // замена старого файла: удаляем его, а выключенное состояние сохраняем
     let wasDisabled = false;
@@ -331,6 +340,7 @@ function list(instId, type = 'mod') {
   const dir = contentDir(instId, type);
   try { fixBadNames(instId, type, dir); } catch {}
   const meta = readMeta(instId);
+  const history = readHistory(instId);
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const out = [];
   for (const dirent of entries) {
@@ -364,12 +374,74 @@ function list(instId, type = 'mod') {
       id: m.id ? String(m.id) : null,
       version: m.version || null,
       dep: !!m.dep,
+      prev: (history.length && previousOf(instId, base, type, { meta, history })) || undefined,
       folder: folder || undefined,
       size,
       mtime: Math.round(st.mtimeMs),
     });
   }
   return out.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+// ---------- откат: предыдущая версия после обновления ----------
+// Старый файл лежит в <сборка>/mod-history, запись о нём — в mod-history.json. На проект хранится одна прежняя версия.
+const historyDir = (id) => path.join(P.instanceDir(id), 'mod-history');
+const historyFile = (id) => path.join(P.instanceDir(id), 'mod-history.json');
+const readHistory = (id) => { const v = store.readJson(historyFile(id), []); return Array.isArray(v) ? v : []; };
+const projectKey = (type, m) => (m && m.source && m.id ? `${type}:${m.source}:${m.id}` : null);
+const storedPath = (id, e) => P.safeJoin(historyDir(id), path.basename(String(e.stored)));
+const dropPrevious = (id, e) => { try { fs.rmSync(storedPath(id, e), { force: true }); } catch {} };
+
+/** Копирует нынешний файл в архив. Запись появляется только после удачной загрузки (savePrevious). */
+function keepPrevious(instId, type, dir, fileName, m) {
+  const project = projectKey(type, m);
+  if (!project) return null;
+  try {
+    const on = P.safeJoin(dir, safeFileName(fileName, type));
+    const src = fs.existsSync(on) ? on : on + '.disabled';
+    if (!fs.existsSync(src)) return null;
+    const entry = { project, type, fileName: path.basename(on), stored: crypto.randomBytes(8).toString('hex') + path.extname(on), meta: { ...m }, at: Date.now() };
+    P.ensure(historyDir(instId));
+    fs.copyFileSync(src, storedPath(instId, entry));
+    return entry;
+  } catch {
+    return null; // нет места или файл занят — обновление важнее, просто без отката
+  }
+}
+function savePrevious(instId, entry) {
+  const old = readHistory(instId);
+  store.writeJson(historyFile(instId), [...old.filter((e) => e.project !== entry.project), entry]);
+  for (const e of old) if (e.project === entry.project) dropPrevious(instId, e);
+}
+/** Предыдущая версия установленного файла: { version, at } или null. */
+function previousOf(instId, fileName, type = 'mod', { meta = readMeta(instId), history = readHistory(instId) } = {}) {
+  const project = projectKey(type, meta[metaKey(type, fileName)]);
+  const e = project && history.find((x) => x.project === project);
+  return e && fs.existsSync(storedPath(instId, e)) ? { version: (e.meta && e.meta.version) || null, at: e.at } : null;
+}
+/** Возвращает предыдущую версию мода на место нынешней. */
+function rollback(instId, fileName, type = 'mod') {
+  const dir = contentDir(instId, type);
+  const cur = safeLocalName(dir, fileName, type);
+  const meta = readMeta(instId);
+  const project = projectKey(type, meta[metaKey(type, cur)]);
+  const history = readHistory(instId);
+  const e = project && history.find((x) => x.project === project);
+  if (!e || !fs.existsSync(storedPath(instId, e))) throw new Error('Предыдущая версия не сохранилась');
+  const on = P.safeJoin(dir, cur);
+  const off = !fs.existsSync(on) && fs.existsSync(on + '.disabled');
+  const dest = P.safeJoin(dir, safeFileName(e.fileName, type)) + (off ? '.disabled' : '');
+  const part = dest + '.rollback';
+  fs.copyFileSync(storedPath(instId, e), part);
+  fs.rmSync(on, { force: true });
+  fs.rmSync(on + '.disabled', { force: true });
+  fs.renameSync(part, dest);
+  delete meta[metaKey(type, cur)];
+  meta[metaKey(type, e.fileName)] = e.meta;
+  writeMeta(instId, meta);
+  store.writeJson(historyFile(instId), history.filter((x) => x !== e));
+  dropPrevious(instId, e);
+  return { fileName: e.fileName, title: e.meta.title || e.fileName, version: e.meta.version || null };
 }
 
 function toggle(instId, fileName, enabled, type = 'mod') {
@@ -386,8 +458,15 @@ function remove(instId, fileName, type = 'mod') {
   fs.rmSync(on, { force: true, recursive: true });
   fs.rmSync(on + '.disabled', { force: true, recursive: true });
   const meta = readMeta(instId);
+  const project = projectKey(type, meta[metaKey(type, fileName)]);
   delete meta[metaKey(type, fileName)];
   writeMeta(instId, meta);
+  const history = readHistory(instId);
+  const gone = project ? history.filter((e) => e.project === project) : [];
+  if (gone.length) {
+    store.writeJson(historyFile(instId), history.filter((e) => e.project !== project));
+    for (const e of gone) dropPrevious(instId, e);
+  }
 }
 
 /** Сравнивает установленные файлы с последними версиями в источниках. */
@@ -843,4 +922,4 @@ async function optimize(instId, onProgress = () => {}, deps = defaultDeps) {
 module.exports = {
   categories,
   cleanSort,
-  cleanCategory, search, searchPaged, versions, details, install, list, toggle, remove, checkUpdates, update, addFiles, safeFileName, cleanFileName, fixBadNames, defaultDeps, identify, fillIcons, duplicates, removeDuplicates, safeLocalName, isDir, optimize, optimizeMemory, recommendedMemoryMb, parseMc, OPTIMIZE };
+  cleanCategory, search, searchPaged, versions, details, install, list, toggle, remove, checkUpdates, update, addFiles, safeFileName, cleanFileName, fixBadNames, defaultDeps, identify, fillIcons, duplicates, removeDuplicates, rollback, previousOf, safeLocalName, isDir, optimize, optimizeMemory, recommendedMemoryMb, parseMc, OPTIMIZE };

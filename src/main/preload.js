@@ -25,7 +25,7 @@ const CALLS = [
   'import:pickFolder',
   'import:instance',
   'screenshots:list',
-  'screenshots:thumb',
+  'screenshots:thumb', 'screenshots:wide',
   'screenshots:full',
   'screenshots:open',
   'screenshots:reveal',
@@ -48,7 +48,10 @@ const CALLS = [
   'mods:remove',
   'mods:addFiles', 'mods:addFolder', 'mods:addPaths', 'mods:duplicates', 'mods:removeDuplicates',
   'mods:checkUpdates',
-  'mods:update',
+  'mods:update', 'mods:rollback',
+  'crash:fix', 'crash:open',
+  'worlds:list', 'worlds:backup', 'worlds:restore', 'worlds:removeBackup', 'worlds:openFolder',
+  'stats:summary',
   'modpacks:search', 'modpacks:versions', 'modpacks:checkUpdate', 'modpacks:update', 'modpacks:updateFromFile', 'modpacks:pickUpdateFile', 'mods:details', 'instances:setIconPng', 'system:info', 'system:openDataFolder', 'system:restart', 'modpacks:export',
   'modpacks:install',
   'modpacks:importFile',
@@ -68,7 +71,7 @@ const CALLS = [
   'friends:state', 'friends:add', 'friends:accept', 'friends:decline', 'friends:remove',
   'friends:chat', 'friends:pinMessage', 'friends:deleteMessage', 'friends:pickAttachment', 'friends:saveAttachment', 'friends:readAttachment', 'friends:saveRecording', 'friends:sharePack', 'friends:installPack',
   'friends:inviteWorld', 'friends:joinWorld', 'friends:joinAndConnect', 'friends:stopP2P', 'friends:callAction', 'friends:p2pBridge',
-  'screen:sources', 'notify:show', 'clipboard:write', 'shell:openExternal',
+  'screen:sources', 'screen:pick', 'media:access', 'notify:show', 'clipboard:write', 'shell:openExternal',
 ];
 const EVENTS = ['launch:progress', 'launch:log', 'launch:state', 'auth:code', 'mods:progress', 'modpack:progress', 'bedrock:progress', 'friends:event', 'notify:open'];
 
