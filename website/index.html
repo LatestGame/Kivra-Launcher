@@ -144,7 +144,7 @@
       <a href="#" class="flex items-center gap-2.5 no-underline text-inherit">
         <span id="brand-cube"></span>
         <span class="font-extrabold text-lg tracking-tight">Kivra</span>
-        <span class="kv-badge accent font-mono hidden sm:inline-flex">v1.6.0</span>
+        <span class="kv-badge accent font-mono hidden sm:inline-flex">v1.6.1</span>
       </a>
 
       <nav class="hidden md:flex items-center gap-6 text-sm font-medium" style="color: var(--muted)">
@@ -216,7 +216,7 @@
         </div>
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono" style="color: var(--muted)">
-          <span id="hero-file-meta">KivraLauncher-Setup-1.6.0.exe · 79.1 МБ</span>
+          <span id="hero-file-meta">KivraLauncher-Setup-1.6.1.exe · 79.1 МБ</span>
           <span id="hero-bedrock-note" class="kv-badge ok">✓ Minecraft: Bedrock Edition и MCPEDL включены (Windows)</span>
         </div>
       </div>
@@ -518,7 +518,7 @@
   <section id="downloads" class="py-16 sm:py-24" style="border-top: 1px solid var(--line)">
     <div class="max-w-7xl mx-auto px-4 sm:px-6">
       <div class="text-center max-w-2xl mx-auto mb-12">
-        <span class="kv-badge accent mb-2">Загрузки Kivra Launcher v1.6.0</span>
+        <span class="kv-badge accent mb-2">Загрузки Kivra Launcher v1.6.1</span>
         <h2 class="text-3xl sm:text-4xl font-extrabold m-0">Выберите вашу платформу</h2>
         <p class="text-sm mt-2" style="color: var(--muted)">Java Edition работает на Windows, macOS и Linux. <strong>Bedrock Edition — только на Windows 10/11.</strong></p>
       </div>
@@ -616,7 +616,7 @@
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
       <div class="flex items-center gap-2">
         <strong style="color: var(--text)">Kivra Launcher</strong>
-        <span class="kv-badge font-mono">v1.6.0</span>
+        <span class="kv-badge font-mono">v1.6.1</span>
       </div>
       <span>Не является официальным продуктом Minecraft и не связан с Mojang Studios или Microsoft.</span>
     </div>
@@ -652,47 +652,47 @@
     const DOWNLOADS = {
       'win-setup': {
         title: 'Kivra Launcher для Windows (Установщик)',
-        filename: 'KivraLauncher-Setup-1.6.0.exe',
-        localHref: '../dist/KivraLauncher-Setup-1.6.0.exe',
-        hostedRel: './downloads/KivraLauncher-Setup-1.6.0.exe',
+        filename: 'KivraLauncher-Setup-1.6.1.exe',
+        localHref: '../dist/KivraLauncher-Setup-1.6.1.exe',
+        hostedRel: './downloads/KivraLauncher-Setup-1.6.1.exe',
         sizeLabel: '79.1 МБ',
-        sha: '9eebcdbf41a7d4660044354fd5368b2ca6bec4365f2b21ef13570b2a5728f835',
+        sha: '6ec3cd0e5fc71ebebf7b17dd8ef2d0c602d08ee83f22a4ca6f9c777f5a189465',
         desc: 'Полный офлайн-установщик для Windows: Java Edition, Bedrock Edition, MCPEDL, видео/4K-экран, кастомный фото/видео-фон и встроенный CurseForge.',
       },
       'win-portable': {
         title: 'Kivra Launcher для Windows (Portable)',
-        filename: 'KivraLauncher-Portable-1.6.0.exe',
-        localHref: '../dist/KivraLauncher-Portable-1.6.0.exe',
-        hostedRel: './downloads/KivraLauncher-Portable-1.6.0.exe',
+        filename: 'KivraLauncher-Portable-1.6.1.exe',
+        localHref: '../dist/KivraLauncher-Portable-1.6.1.exe',
+        hostedRel: './downloads/KivraLauncher-Portable-1.6.1.exe',
         sizeLabel: '78.9 МБ',
-        sha: '84c640744aeb3aeeee70254d9bccd1fdd98b6d57532818c4fa72b4b38eedc843',
+        sha: '180b7a8e8b600132d9eac9bd807ce135aef60252ee16724c92c9f29d1bb3d82a',
         desc: 'Полная портативная версия для Windows (без установки).',
       },
       'linux-zip': {
         title: 'Kivra Launcher для Linux x64 (.zip)',
-        filename: 'KivraLauncher-Linux-1.6.0-x64.zip',
-        localHref: '../dist/KivraLauncher-Linux-1.6.0-x64.zip',
-        hostedRel: './downloads/KivraLauncher-Linux-1.6.0-x64.zip',
+        filename: 'KivraLauncher-Linux-1.6.1-x64.zip',
+        localHref: '../dist/KivraLauncher-Linux-1.6.1-x64.zip',
+        hostedRel: './downloads/KivraLauncher-Linux-1.6.1-x64.zip',
         sizeLabel: '99.5 МБ',
-        sha: '4c03dc17797d9d05f848c7b21b08199fd002aaf43ce5c0b163c77ecca778ea34',
+        sha: 'c524b10607cede1f6aa1c66d9e8e081a7a6e047f78caee17e83fa19e70f5abcb',
         desc: 'Распакуйте и запустите ./kivra-launcher (chmod +x kivra-launcher). AppImage — в релизе на GitHub.',
       },
       'mac-dmg': {
         title: 'Kivra Launcher для macOS (Apple Silicon, .dmg)',
-        filename: 'KivraLauncher-macOS-1.6.0-arm64.dmg',
-        localHref: '../dist/KivraLauncher-macOS-1.6.0-arm64.dmg',
-        hostedRel: './downloads/KivraLauncher-macOS-1.6.0-arm64.dmg',
-        sizeLabel: '95.2 МБ · Apple Silicon',
-        sha: '73387efdf87fb4b205cb3752db70a66d4c57a82409d4c5db6c1a2628864a4aea',
+        filename: 'KivraLauncher-macOS-1.6.1-arm64.dmg',
+        localHref: '../dist/KivraLauncher-macOS-1.6.1-arm64.dmg',
+        hostedRel: './downloads/KivraLauncher-macOS-1.6.1-arm64.dmg',
+        sizeLabel: '95.3 МБ · Apple Silicon',
+        sha: '742d7ca5a419465885a2e0f1e82641ffc3bb26d147b47e46b34dd9215f378600',
         desc: 'Для Mac на M1–M4. При первом запуске: правый клик по приложению → «Открыть» (сборка без подписи Apple).',
       },
       'mac-dmg-intel': {
         title: 'Kivra Launcher для macOS (Intel, .dmg)',
-        filename: 'KivraLauncher-macOS-1.6.0-x64.dmg',
-        localHref: '../dist/KivraLauncher-macOS-1.6.0-x64.dmg',
-        hostedRel: './downloads/KivraLauncher-macOS-1.6.0-x64.dmg',
+        filename: 'KivraLauncher-macOS-1.6.1-x64.dmg',
+        localHref: '../dist/KivraLauncher-macOS-1.6.1-x64.dmg',
+        hostedRel: './downloads/KivraLauncher-macOS-1.6.1-x64.dmg',
         sizeLabel: '99.6 МБ · Intel',
-        sha: '3c46ba2ebb07c25e68a0950d8e9ba0cac35f635375129c497076cf4a7860607f',
+        sha: '13e5f91329966a38660e43cd581c8c54c93e760c01df73b3bd6b2f2456b011e7',
         desc: 'Для Mac на процессорах Intel. При первом запуске: правый клик по приложению → «Открыть» (сборка без подписи Apple).',
       },
     };
