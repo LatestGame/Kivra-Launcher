@@ -4,90 +4,79 @@
 
 # Kivra Launcher
 
-**Лаунчер Minecraft без рекламы: моды, сборки, друзья со звонками и показом экрана.**
-Java Edition на Windows, macOS и Linux · Bedrock Edition на Windows
+**An ad-free Minecraft launcher: mods, modpacks, friends with calls and screen sharing.**
+Java Edition on Windows, macOS and Linux · Bedrock Edition on Windows
 
-[![Последняя версия](https://img.shields.io/github/v/release/LatestGame/Kivra-Launcher?label=%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=2ecc8b)](https://github.com/LatestGame/Kivra-Launcher/releases/latest)
+[![Latest version](https://img.shields.io/github/v/release/LatestGame/Kivra-Launcher?label=version&color=2ecc8b)](https://github.com/LatestGame/Kivra-Launcher/releases/latest)
 
-**[Скачать](https://github.com/LatestGame/Kivra-Launcher/releases/latest)** · [Сайт](https://latestgame.github.io/Kivra-Launcher/) · [История версий](CHANGELOG.md) · [English](#english)
+**[Download](https://github.com/LatestGame/Kivra-Launcher/releases/latest)** · [Website](https://latestgame.github.io/Kivra-Launcher/) · [Changelog](CHANGELOG.md)
 
-<img src="docs/screens/library.jpg" alt="Главная: последняя сборка, время за неделю и библиотека">
+<img src="docs/screens/library.jpg" alt="Home: last instance, this week's play time and the library">
 
 </div>
 
-## Скачать
+## Download
 
-Все файлы — на [странице последнего релиза](https://github.com/LatestGame/Kivra-Launcher/releases/latest) (в таблице `X.Y.Z` — номер версии).
+All files are on the [latest release page](https://github.com/LatestGame/Kivra-Launcher/releases/latest) (`X.Y.Z` is the version number).
 
-| Система | Файл |
+| System | File |
 |---|---|
-| Windows | `KivraLauncher-Setup-X.Y.Z.exe` — с установкой, `KivraLauncher-Portable-X.Y.Z.exe` — без установки |
-| macOS, чип Apple | `KivraLauncher-macOS-X.Y.Z-arm64.dmg` |
+| Windows | `KivraLauncher-Setup-X.Y.Z.exe` (installer) or `KivraLauncher-Portable-X.Y.Z.exe` (no installation) |
+| macOS, Apple silicon | `KivraLauncher-macOS-X.Y.Z-arm64.dmg` |
 | macOS, Intel | `KivraLauncher-macOS-X.Y.Z-x64.dmg` |
-| Linux | `KivraLauncher-Linux-X.Y.Z-x86_64.AppImage` или `KivraLauncher-Linux-X.Y.Z-x64.zip` |
+| Linux | `KivraLauncher-Linux-X.Y.Z-x86_64.AppImage` or `KivraLauncher-Linux-X.Y.Z-x64.zip` |
 
-Сборки не подписаны платными сертификатами, поэтому система может предупредить при первом запуске:
+The builds are not code-signed, so your system may warn you on first start:
 
-- **Windows:** «Подробнее» → «Выполнить в любом случае».
-- **macOS:** правый щелчок по приложению → «Открыть»; если не помогло — «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть».
-- **Linux:** для AppImage сначала `chmod +x KivraLauncher-Linux-*.AppImage`.
+- **Windows:** "More info" → "Run anyway".
+- **macOS:** right-click the app → "Open"; if that does not help, "System Settings" → "Privacy & Security" → "Open Anyway".
+- **Linux:** for the AppImage, run `chmod +x KivraLauncher-Linux-*.AppImage` first.
 
-## Что умеет
+## Features
 
-### Сборки и моды
+### Instances and mods
 
-- Моды, модпаки, ресурспаки и шейдеры из **Modrinth** и **CurseForge**, установка в один клик вместе с зависимостями; можно отметить несколько сразу.
-- Vanilla, Fabric, Quilt, Forge, NeoForge. Импорт и экспорт `.mrpack` / `.zip`, перенос сборок из других лаунчеров.
-- Обновление модов и откат на прежнюю версию, удаление дубликатов, оптимизация FPS одной кнопкой.
-- Список серверов и дополнения для Bedrock (CurseForge, MCPEDL).
+- Mods, modpacks, resource packs and shaders from **Modrinth** and **CurseForge**, one-click install with dependencies; select several at once.
+- Vanilla, Fabric, Quilt, Forge, NeoForge. `.mrpack` / `.zip` import and export, instance import from other launchers.
+- Mod updates and rollback, duplicate removal, one-click FPS optimization.
+- Server list and Bedrock add-ons (CurseForge, MCPEDL).
 
-<img src="docs/screens/discover.jpg" alt="Каталог модов">
+<img src="docs/screens/discover.jpg" alt="Mod catalog">
 
-### Друзья, чат и звонки
+### Friends, chat and calls
 
-- Добавление по нику, без кодов. Общий чат и личные переписки, файлы и картинки, отметки о доставке.
-- Голосовые и видеозвонки, показ экрана или окна до 60 кадров в секунду, проверка микрофона.
-- Отправка сборки другу и игра в одиночном мире друга без проброса портов.
+- Add friends by nickname, no codes. General and private chats, files and pictures, delivery marks.
+- Voice and video calls, screen or window sharing up to 60 FPS, microphone test.
+- Send your modpack to a friend and play in their single-player world without port forwarding.
 
-<img src="docs/screens/friends.jpg" alt="Друзья: звонок и чат">
+<img src="docs/screens/friends.jpg" alt="Friends: call and chat">
 
-Звонки идут напрямую между компьютерами. Если сеть одного из собеседников такое не пропускает, поможет другой Wi‑Fi, раздача с телефона или общая сеть Radmin VPN. У обоих должна стоять версия 1.6 или новее.
+Calls go directly between computers. If one side's network blocks that, try another Wi-Fi, a phone hotspot or a shared Radmin VPN network. Both sides need version 1.6 or newer.
 
-### Всё остальное
+### And more
 
-- **Если игра вылетела** — причина простыми словами и кнопка, которая её исправляет.
-- **Копии миров** перед запуском и вручную, возврат одним нажатием.
-- **Статистика:** время по дням и сборкам. Её можно скрыть в настройках.
-- **ИИ-помощник** (со своим ключом Gemini, OpenAI, Claude, DeepSeek, Groq, OpenRouter, Mistral, через Ollama или свой сервер): разбирает журналы, ставит модпаки, меняет настройки. Сообщения, звонки и удаление сборки — только после вашего подтверждения.
-- **Аккаунты** Microsoft, Ely.by и офлайн; 3D-просмотр и библиотека скинов.
-- **22 языка**, тёмные и светлая темы, свои цвета, фон из фото или видео, галерея скриншотов.
+- **Crash help:** the reason in plain words and a button that fixes it.
+- **World backups** before launch and on demand, restore in one click.
+- **Statistics:** play time by day and instance. Can be hidden in settings.
+- **AI assistant** (with your own Gemini, OpenAI, Claude, DeepSeek, Groq, OpenRouter or Mistral key, Ollama or your own server): reads logs, installs modpacks, changes settings. Messages, calls and instance deletion only after you confirm.
+- **Accounts:** Microsoft, Ely.by and offline; 3D skin viewer and skin library.
+- **22 languages**, dark and light themes, custom colors, photo or video background, screenshot gallery.
 
-<img src="docs/screens/stats.jpg" alt="Статистика">
+<img src="docs/screens/stats.jpg" alt="Statistics">
 
-## Разработка
+## Development
 
 ```bash
 npm install
-npm start            # запуск из исходников
-npm test             # тесты
-npm run dist:win     # сборка для Windows
-npm run dist:linux   # для Linux
-npm run dist:mac     # для macOS (на Mac)
+npm start            # run from source
+npm test             # tests
+npm run dist:win     # Windows build
+npm run dist:linux   # Linux build
+npm run dist:mac     # macOS build (on a Mac)
 ```
 
-Релиз на все три системы собирает GitHub Actions при отправке тега `vX.Y`.
-
-## English
-
-**Kivra Launcher** is an ad-free Minecraft launcher: Java Edition on Windows, macOS and Linux, Bedrock Edition on Windows.
-
-- Mods, modpacks, resource packs and shaders from **Modrinth** and **CurseForge** (**MCPEDL** for Bedrock); Vanilla, Fabric, Quilt, Forge, NeoForge; `.mrpack` / `.zip` import and export.
-- Friends by nickname, chat with delivery marks, voice and video calls, screen sharing up to 60 FPS, modpack sharing and playing in a friend's world. Calls are peer-to-peer and both sides need 1.6 or newer.
-- Crash explanations with one-click fixes, world backups, play-time statistics, an optional AI assistant with your own API key.
-- Microsoft, Ely.by and offline accounts, 3D skin viewer, 22 interface languages, themes.
-
-Download from the [latest release](https://github.com/LatestGame/Kivra-Launcher/releases/latest). Builds are not code-signed, so Windows and macOS may warn on first start.
+GitHub Actions builds releases for all three systems when a `vX.Y` tag is pushed.
 
 ---
 
-Не является официальным продуктом Minecraft и не связан с Mojang Studios или Microsoft. Not an official Minecraft product; not affiliated with Mojang Studios or Microsoft.
+Not an official Minecraft product; not affiliated with Mojang Studios or Microsoft.

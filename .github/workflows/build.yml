@@ -27,10 +27,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Тесты рассчитаны на Windows (пути, Bedrock), поэтому гоняем их только там.
+      # Tests assume Windows (paths, Bedrock), so they run only there.
       - run: npm test
         if: runner.os == 'Windows'
-      # Ключи читаются лаунчером во время работы из src/main/builtin.json, поэтому кладём их в файл перед сборкой.
+      # The launcher reads keys from src/main/builtin.json at runtime, so write them there before building.
       - name: Write builtin.json from secrets
         shell: bash
         env:
